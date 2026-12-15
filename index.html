@@ -1,0 +1,2657 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ことのは百科事典</title>
+<style>
+:root {
+  --link: #3366cc;
+  --link-new: #d33;
+  --border: #a2a9b1;
+  --border-light: #c8ccd1;
+  --bg-soft: #f8f9fa;
+  --text: #202122;
+  --muted: #54595d;
+  --sans: "Hiragino Kaku Gothic ProN", "Hiragino Sans", "Yu Gothic UI", "Meiryo", "Noto Sans JP", sans-serif;
+  --mono: "Consolas", "BIZ UDGothic", "MS Gothic", monospace;
+}
+* { box-sizing: border-box; }
+html { scroll-padding-top: 76px; }
+body {
+  margin: 0;
+  font-family: var(--sans);
+  color: var(--text);
+  background: #f6f6f6;
+  font-size: 15px;
+  line-height: 1.7;
+}
+a { color: var(--link); text-decoration: none; }
+a:hover { text-decoration: underline; }
+a.new { color: var(--link-new); }
+a.ext::after { content: "↗"; font-size: .72em; margin-left: 2px; vertical-align: super; }
+.muted { color: var(--muted); font-size: .9em; }
+code { font-family: var(--mono); background: #f3f4f6; padding: 0 4px; border-radius: 2px; }
+
+/* ---------- ヘッダー ---------- */
+.top {
+  position: sticky; top: 0; z-index: 20;
+  display: flex; align-items: center; gap: 16px;
+  padding: 10px 20px;
+  background: #fff;
+  border-bottom: 1px solid var(--border-light);
+}
+.menu-btn {
+  display: none;
+  border: 1px solid var(--border-light); background: #fff;
+  font-size: 18px; width: 38px; height: 38px; border-radius: 4px; cursor: pointer;
+}
+.logo { display: flex; align-items: center; gap: 10px; color: var(--text); min-width: 0; }
+.logo:hover { text-decoration: none; }
+.logo-mark {
+  flex-shrink: 0;
+  width: 42px; height: 42px; border-radius: 50%;
+  border: 2px solid var(--text);
+  display: grid; place-items: center;
+  font-family: var(--sans); font-size: 22px; font-weight: bold;
+  background: radial-gradient(circle at 30% 30%, #fff, #e9ecf0);
+}
+.logo-mark.big { width: 72px; height: 72px; font-size: 36px; }
+.logo-img img { display: block; height: 46px; max-width: 180px; object-fit: contain; }
+.logo-text { font-family: var(--sans); font-size: 19px; line-height: 1.25; }
+.logo-text small { display: block; font-family: var(--sans); font-size: 11px; color: var(--muted); }
+.logo-text small:empty { display: none; }
+.search { position: relative; display: flex; flex: 1; max-width: 520px; margin-left: auto; }
+.search input {
+  flex: 1; min-width: 0;
+  padding: 7px 10px; font-size: 14px;
+  border: 1px solid var(--border); border-radius: 2px 0 0 2px;
+}
+.search input:focus { outline: none; border-color: var(--link); box-shadow: inset 0 0 0 1px var(--link); }
+.search button {
+  padding: 7px 16px; font-size: 14px; cursor: pointer;
+  border: 1px solid var(--border); border-left: none; border-radius: 0 2px 2px 0;
+  background: var(--bg-soft);
+}
+.search button:hover { background: #eaecf0; }
+.suggest {
+  position: absolute; top: 100%; left: 0; right: 0;
+  margin: 0; padding: 0; list-style: none;
+  background: #fff; border: 1px solid var(--border); border-top: none;
+  box-shadow: 0 4px 10px rgba(0,0,0,.08);
+}
+.suggest li { padding: 6px 10px; cursor: pointer; font-size: 14px; }
+.suggest li:hover, .suggest li.on { background: #eaf3ff; }
+
+/* ---------- レイアウト ---------- */
+.layout { display: flex; max-width: 1400px; margin: 0 auto; }
+.sidebar { width: 190px; flex-shrink: 0; padding: 8px 12px 24px 20px; font-size: 13.5px; }
+.sidebar h3 {
+  margin: 18px 0 6px; padding-bottom: 3px;
+  font-size: 12px; font-weight: normal; color: var(--muted);
+  border-bottom: 1px solid var(--border-light);
+}
+.sidebar ul { list-style: none; margin: 0; padding: 0; }
+.sidebar li { padding: 3px 0; }
+.file-status { font-size: 12.5px; line-height: 1.55; margin-bottom: 6px; }
+.file-status p { margin: 0 0 4px; }
+.fs-note { color: var(--muted); }
+.fs-warn { color: #ac6600; font-weight: bold; }
+.fs-ok { color: #14866d; font-weight: bold; }
+.fs-sub { margin-top: 4px; font-size: 12px; }
+.fs-err { color: #d33; font-weight: bold; }
+body.readonly .edit-only { display: none !important; }
+.gh-box { border: 1px solid var(--border); background: #f8f9fa; padding: 14px 16px; margin: 14px 0; }
+.gh-box ol { margin: 6px 0 0; padding-left: 1.6em; }
+.gh-box li { margin: 4px 0; }
+.gh-token { display: flex; gap: 8px; flex-wrap: wrap; }
+.gh-token input { flex: 1; min-width: 220px; padding: 7px 9px; border: 1px solid var(--border); font: inherit; font-family: Consolas, monospace; }
+.main { flex: 1; min-width: 0; padding: 14px 24px 40px 8px; }
+.overlay { display: none; }
+
+/* ---------- タブ ---------- */
+.tabs { display: flex; justify-content: space-between; align-items: flex-end; font-size: 13.5px; }
+.tabs-group { display: flex; }
+.tab {
+  padding: 6px 14px 5px;
+  border: 1px solid transparent; border-bottom: none;
+  color: var(--link);
+}
+.tab.active {
+  background: #fff; color: var(--text);
+  border-color: var(--border-light);
+  margin-bottom: -1px; position: relative;
+}
+
+/* ---------- 記事 ---------- */
+.article {
+  background: #fff;
+  border: 1px solid var(--border-light);
+  padding: 20px 32px 32px;
+  min-height: 60vh;
+}
+.title {
+  margin: 0 0 4px; padding-bottom: 4px;
+  font-family: var(--sans); font-weight: normal; font-size: 30px; line-height: 1.35;
+  border-bottom: 1px solid var(--border);
+  word-break: break-word;
+}
+.from { font-size: 12.5px; color: var(--muted); margin-bottom: 14px; }
+.content { word-break: break-word; }
+.content::after { content: ""; display: block; clear: both; }
+.content .ln { white-space: pre-wrap; min-height: 1.7em; }
+.content .ln:has(> .infobox:only-child), .content .ln:has(> .thumb:only-child) { min-height: 0; } /* 表・画像だけの行は空行にしない */
+.content h2, .content h3 {
+  font-family: var(--sans); font-weight: normal;
+  border-bottom: 1px solid var(--border);
+  margin: 1em 0 .35em; padding-bottom: 2px; line-height: 1.4;
+  overflow: hidden;
+}
+.content h2 { font-size: 25px; }
+.content h3 { font-size: 20px; border-bottom-color: var(--border-light); }
+.content h4 { font-size: 16.5px; margin: .9em 0 .25em; }
+.content h5 { font-size: 15px; margin: .8em 0 .2em; }
+.content ul, .content ol { margin: .2em 0 .2em 1.7em; padding: 0; }
+.content li { margin: .1em 0; }
+.content ul li::marker { color: var(--muted); }
+.content hr { border: none; border-top: 1px solid var(--border); margin: .8em 0; }
+.content .thin { font-weight: 200; color: #72777d; }
+.content .selflink { font-weight: bold; }
+.content sub { font-size: .72em; }
+
+.content .bs { font-family: "Segoe UI", Arial, sans-serif; } /* 日本語フォントで \ が ¥ に見えないように */
+
+/* 注釈 */
+.content sup.ref { font-size: .72em; line-height: 1; margin: 0 1px; white-space: nowrap; }
+.footnotes { font-size: 13.5px; margin: .3em 0 .3em 2em !important; }
+.footnotes li { padding: 1px 4px; border-radius: 2px; }
+.note-back { font-weight: bold; }
+.flash { background: #dbe8ff; transition: background .2s; }
+
+/* 発言の引用 */
+.quote {
+  margin: .5em 0 .7em; padding: 10px 18px 10px 44px;
+  position: relative; white-space: normal; overflow: hidden; /* 右の表や画像の下にもぐらない */
+  border-left: 4px solid var(--border-light); background: var(--bg-soft);
+}
+.quote::before {
+  content: "“"; position: absolute; left: 10px; top: -2px;
+  font-size: 44px; line-height: 1; color: var(--border); margin-top: 4px;
+  font-family: Georgia, serif;
+}
+.quote-text { font-size: 15.5px; }
+.quote-by { margin-top: 4px; text-align: right; font-size: 13.5px; color: var(--muted); }
+.quote-by::before { content: "―― "; }
+
+/* カテゴリ */
+.catlinks {
+  clear: both; margin-top: 24px; padding: 6px 12px;
+  border: 1px solid var(--border-light); background: var(--bg-soft);
+  font-size: 13.5px; white-space: normal;
+}
+.cat-listing { clear: both; margin-top: 8px; }
+.cat-h { font-size: 20px; font-weight: normal; border-bottom: 1px solid var(--border-light); margin: 1em 0 .3em; padding-bottom: 2px; }
+
+/* 転送 */
+.redirect-box {
+  display: inline-flex; align-items: center; gap: 8px;
+  margin: .4em 0 .8em; padding: 8px 16px;
+  border: 1px solid var(--border-light); background: var(--bg-soft);
+  font-size: 16px; white-space: normal;
+}
+.redirect-arrow { font-size: 22px; line-height: 1; color: var(--muted); }
+.redirected { font-size: 12.5px; color: var(--muted); margin: -10px 0 14px; }
+.list-cols a.redirect { font-style: italic; }
+
+/* 表（右側の情報ボックス） */
+.infobox {
+  float: right; clear: right;
+  width: 300px; max-width: 100%;
+  margin: .3em 0 1em 1.4em;
+  border: 1px solid var(--border-light); background: var(--bg-soft);
+  border-collapse: collapse;
+  font-size: 13.5px; line-height: 1.55; white-space: normal;
+}
+.infobox th, .infobox td { padding: 5px 9px; text-align: left; vertical-align: top; border-top: 1px solid #e3e6ea; }
+.infobox th[scope=row] { width: 38%; font-weight: bold; }
+.infobox .ib-title {
+  padding: 7px 9px; border-top: none;
+  text-align: center; font-size: 16px; font-weight: bold;
+  background: #dfe8f6;
+}
+.infobox .ib-full { text-align: center; }
+.infobox .thumb { float: none; display: table; margin: 0 auto; padding: 0; border: none; background: none; max-width: 100%; }
+.infobox .thumb img { max-width: 100%; }
+
+/* 記事の画像 */
+.thumb {
+  float: right; clear: right;
+  margin: .3em 0 .8em 1.4em; padding: 4px;
+  border: 1px solid var(--border-light); background: var(--bg-soft);
+  max-width: 290px; white-space: normal;
+}
+.thumb img { display: block; max-width: 100%; max-height: 360px; height: auto; background: #fff; cursor: zoom-in; }
+.thumb figcaption { font-size: 13px; line-height: 1.5; padding: 4px 2px 1px; }
+.img-missing {
+  display: inline-block; padding: 1px 8px; font-size: 13px;
+  border: 1px dashed var(--link-new); color: var(--link-new) !important;
+}
+
+/* 目次 */
+.toc {
+  display: inline-block; min-width: 220px; max-width: 100%;
+  margin: .6em 0; padding: 8px 18px 10px 14px;
+  border: 1px solid var(--border-light); background: var(--bg-soft);
+  font-size: 14px;
+}
+.toc-title { text-align: center; font-weight: bold; }
+.toc-toggle { border: none; background: none; color: var(--link); cursor: pointer; font-size: 12.5px; font-weight: normal; }
+.toc ul { list-style: none; margin: 6px 0 0; padding: 0; }
+.toc li { margin: 2px 0; }
+.toc .toc-num { color: var(--muted); margin-right: 4px; }
+.toc .d1 { padding-left: 1.4em; } .toc .d2 { padding-left: 2.8em; } .toc .d3 { padding-left: 4.2em; }
+.toc.collapsed ul { display: none; }
+
+.backlinks {
+  margin-top: 28px; padding: 8px 12px;
+  border: 1px solid var(--border-light); background: var(--bg-soft);
+  font-size: 13.5px;
+}
+.page-footer {
+  display: flex; justify-content: space-between; flex-wrap: wrap; gap: 8px;
+  padding: 10px 4px; font-size: 12.5px; color: var(--muted);
+}
+.link-btn { border: none; background: none; padding: 0; cursor: pointer; font-size: inherit; color: var(--link); }
+.link-btn.danger { color: var(--link-new); }
+.notice {
+  margin: 14px 0; padding: 14px 16px;
+  border: 1px solid var(--border-light); background: var(--bg-soft);
+}
+.notice.warn { background: #fef6e7; border-color: #fc3; }
+
+/* メインページの箱 */
+.main-boxes { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-top: 24px; }
+.mbox { border: 1px solid var(--border-light); background: #f8fbff; padding: 0 14px 10px; }
+.mbox-title {
+  margin: 0 -14px 8px; padding: 5px 14px;
+  font-family: var(--sans); font-weight: normal; font-size: 17px;
+  background: #e6effa; border-bottom: 1px solid var(--border-light);
+}
+.mbox ul { margin: 0; padding-left: 1.3em; }
+.mbox p { margin: 4px 0; }
+
+/* ---------- ボタン ---------- */
+.btn {
+  display: inline-block; padding: 6px 14px; font-size: 14px; line-height: 1.4;
+  border: 1px solid var(--border); border-radius: 2px;
+  background: var(--bg-soft); color: var(--text); cursor: pointer;
+}
+.btn:hover { background: #fff; text-decoration: none; }
+.btn-primary { background: var(--link); border-color: var(--link); color: #fff; font-weight: bold; }
+.btn-primary:hover { background: #447ff5; }
+
+/* ---------- 編集画面 ---------- */
+.field { display: block; margin: 12px 0; font-size: 14px; }
+.field input[type=text] { display: block; width: 100%; max-width: 480px; margin-top: 4px; padding: 7px 9px; font-size: 15px; border: 1px solid var(--border); border-radius: 2px; }
+.toolbar {
+  display: flex; flex-wrap: wrap; gap: 2px; align-items: center;
+  margin-top: 12px; padding: 4px;
+  border: 1px solid var(--border-light); border-bottom: none; background: var(--bg-soft);
+}
+.toolbar button {
+  min-width: 32px; padding: 3px 8px; font-size: 13.5px;
+  border: 1px solid transparent; border-radius: 2px; background: none; cursor: pointer;
+}
+.toolbar button:hover { border-color: var(--border); background: #fff; }
+.toolbar .sep { width: 1px; height: 20px; background: var(--border-light); margin: 0 4px; }
+.toolbar .thin { font-weight: 200; }
+.editor-wrap { display: grid; grid-template-columns: 1fr 1fr; border: 1px solid var(--border-light); }
+.editor-wrap.no-preview { grid-template-columns: 1fr; }
+.editor-wrap.no-preview .preview { display: none; }
+#editor {
+  width: 100%; height: 62vh; min-height: 300px; resize: vertical;
+  padding: 10px 12px; border: none; outline: none;
+  font-family: var(--mono); font-size: 14.5px; line-height: 1.65;
+}
+.preview { border-left: 1px solid var(--border-light); height: 62vh; min-height: 300px; overflow: auto; padding: 0 14px 14px; }
+.preview-label {
+  position: sticky; top: 0; z-index: 1; margin: 0 -14px 6px; padding: 3px 14px;
+  font-size: 12px; color: var(--muted); background: var(--bg-soft); border-bottom: 1px solid var(--border-light);
+}
+.edit-bottom { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-top: 10px; }
+.edit-bottom #summary { flex: 1; min-width: 220px; padding: 7px 9px; font-size: 14px; border: 1px solid var(--border); border-radius: 2px; }
+.edit-actions { display: flex; gap: 8px; align-items: center; }
+.chk { font-size: 13.5px; cursor: pointer; user-select: none; }
+.hint { font-size: 12.5px; color: var(--muted); margin: 8px 0 0; }
+.cheat { margin-top: 12px; font-size: 13.5px; }
+.cheat summary { cursor: pointer; color: var(--link); }
+.cheat table { border-collapse: collapse; margin-top: 6px; }
+.cheat td, .cheat th { border: 1px solid var(--border-light); padding: 3px 10px; text-align: left; }
+.cheat th { background: var(--bg-soft); font-weight: normal; }
+
+/* ---------- 設定・画像の一覧 ---------- */
+.settings { max-width: 560px; }
+.logo-edit { display: flex; gap: 16px; align-items: center; margin-top: 6px; }
+.logo-preview { width: 110px; height: 110px; flex-shrink: 0; display: grid; place-items: center; border: 1px dashed var(--border); background: #fff; }
+.logo-preview img { max-width: 100px; max-height: 100px; }
+.img-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 14px; margin-top: 14px; }
+.img-card { border: 1px solid var(--border-light); padding: 8px; background: var(--bg-soft); font-size: 13px; word-break: break-all; }
+.img-card img { display: block; width: 100%; height: 150px; object-fit: contain; background: #fff; cursor: zoom-in; margin-bottom: 6px; }
+.img-card .img-name { font-weight: bold; font-size: 14px; }
+.img-card code { display: block; background: #fff; margin: 4px 0; padding: 2px 6px; }
+
+/* ---------- 一覧・履歴・検索 ---------- */
+.list-cols { columns: 3 220px; column-gap: 24px; padding-left: 1.3em; margin: 8px 0; }
+.list-cols li { break-inside: avoid; }
+.table { width: 100%; border-collapse: collapse; font-size: 14px; margin-top: 10px; }
+.table th, .table td { border-bottom: 1px solid #eaecf0; padding: 6px 8px; text-align: left; vertical-align: top; }
+.table th { background: var(--bg-soft); font-weight: normal; color: var(--muted); border-bottom-color: var(--border-light); }
+.diff { font-size: 12.5px; color: var(--muted); }
+.diff.plus { color: #006400; } .diff.minus { color: #8b0000; }
+.tag-new { font-weight: bold; font-size: 12px; color: #fff; background: #36c; padding: 0 4px; border-radius: 2px; margin-right: 4px; }
+.day { font-family: var(--sans); font-size: 17px; font-weight: normal; border-bottom: 1px solid var(--border-light); margin: 18px 0 4px; }
+.recent-list { list-style: none; padding: 0; margin: 0; font-size: 14px; }
+.recent-list li { padding: 3px 0; }
+.results { list-style: none; padding: 0; margin: 0; }
+.results li { margin: 0 0 16px; }
+.results .rt { font-size: 16px; }
+.results .snip { font-size: 13.5px; color: var(--text); }
+.results .meta { font-size: 12px; color: #14866d; }
+mark { background: #fef6a7; padding: 0 1px; }
+
+/* ---------- 画像の拡大表示 ---------- */
+.lightbox {
+  position: fixed; inset: 0; z-index: 60;
+  display: flex; align-items: center; justify-content: center;
+  padding: 20px; background: rgba(0,0,0,.82); cursor: zoom-out;
+}
+.lightbox[hidden] { display: none; }
+.lightbox figure { margin: 0; text-align: center; color: #fff; }
+.lightbox img { max-width: 92vw; max-height: 82vh; background: #fff; }
+.lightbox figcaption { margin-top: 8px; font-size: 14px; }
+
+/* ---------- 注釈のポップアップ（下から出てくる） ---------- */
+.note-sheet {
+  position: fixed; left: 0; right: 0; bottom: 0; z-index: 55;
+  display: flex; justify-content: center;
+  pointer-events: none; visibility: hidden; transition: visibility 0s .25s;
+}
+.note-sheet.open { visibility: visible; transition: none; }
+.note-sheet-inner {
+  pointer-events: auto;
+  width: 100%; max-width: 760px; max-height: 50vh; overflow-y: auto;
+  padding: 10px 20px calc(16px + env(safe-area-inset-bottom));
+  background: #fff; border: 1px solid var(--border-light); border-bottom: none;
+  border-radius: 12px 12px 0 0; box-shadow: 0 -4px 20px rgba(0,0,0,.18);
+  transform: translateY(105%); transition: transform .25s ease;
+}
+.note-sheet.open .note-sheet-inner { transform: none; }
+.note-sheet-head {
+  display: flex; justify-content: space-between; align-items: center;
+  margin-bottom: 6px; font-size: 13px; font-weight: bold; color: var(--muted);
+}
+.note-sheet-close { border: none; background: none; padding: 0 4px; font-size: 24px; line-height: 1; color: var(--muted); cursor: pointer; }
+.note-sheet-body { font-size: 15px; }
+.note-sheet-foot { margin-top: 10px; font-size: 13px; }
+.content sup.ref.active a { background: #dbe8ff; border-radius: 2px; }
+
+/* ---------- トースト ---------- */
+.toast {
+  position: fixed; left: 50%; bottom: 28px; transform: translateX(-50%) translateY(20px);
+  padding: 9px 18px; border-radius: 4px; max-width: 90vw;
+  background: #202122; color: #fff; font-size: 14px;
+  opacity: 0; pointer-events: none; transition: .25s; z-index: 70;
+}
+.toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+
+/* ---------- スマホ ---------- */
+@media (max-width: 800px) {
+  .menu-btn { display: block; }
+  .logo-text small { display: none; }
+  .top { gap: 10px; padding: 8px 12px; }
+  .logo-text { font-size: 16px; }
+  .logo-mark { width: 34px; height: 34px; font-size: 18px; }
+  .logo-img img { height: 34px; max-width: 120px; }
+  .sidebar {
+    position: fixed; top: 0; left: 0; bottom: 0; z-index: 40;
+    background: #fff; width: 240px; padding-top: 16px;
+    transform: translateX(-100%); transition: transform .2s;
+    box-shadow: 2px 0 12px rgba(0,0,0,.15); overflow-y: auto;
+  }
+  .sidebar.open { transform: none; }
+  .overlay.open { display: block; position: fixed; inset: 0; background: rgba(0,0,0,.3); z-index: 30; }
+  .main { padding: 10px 8px 30px; }
+  .article { padding: 14px 14px 24px; }
+  .title { font-size: 25px; }
+  .main-boxes { grid-template-columns: 1fr; }
+  .editor-wrap { grid-template-columns: 1fr; }
+  .preview { border-left: none; border-top: 1px solid var(--border-light); height: 40vh; }
+  #editor { height: 45vh; }
+  .thumb { float: none; margin: .5em auto; max-width: 100%; display: table; }
+  .infobox { float: none; width: 100%; margin: .5em 0 1em; }
+}
+@media (max-width: 520px) {
+  .logo-text { display: none; }
+}
+</style>
+</head>
+<body>
+
+<header class="top">
+  <button id="menuBtn" class="menu-btn" aria-label="メニュー">☰</button>
+  <a class="logo" data-page="メインページ">
+    <span id="logoMark" class="logo-mark">言</span>
+    <span class="logo-text"><span id="siteName">ことのは百科事典</span><small id="siteTag">だれでも編集できるウェブ百科事典</small></span>
+  </a>
+  <form id="searchForm" class="search" autocomplete="off">
+    <input id="searchInput" type="search" placeholder="検索">
+    <button type="submit">検索</button>
+    <ul id="suggest" class="suggest" hidden></ul>
+  </form>
+</header>
+
+<div class="layout">
+  <nav id="sidebar" class="sidebar">
+    <h3>案内</h3>
+    <ul>
+      <li><a data-page="メインページ">メインページ</a></li>
+      <li><a href="#/all">ページ一覧</a></li>
+      <li><a href="#/recent">最近の更新</a></li>
+      <li><a href="#/categories">カテゴリ一覧</a></li>
+      <li><a href="#/random">おまかせ表示</a></li>
+    </ul>
+    <h3>編集</h3>
+    <ul>
+      <li class="edit-only"><a href="#/new">新しいページを作成</a></li>
+      <li><a href="#/images">画像の一覧</a></li>
+      <li><a data-page="ヘルプ:文法">文法のヘルプ</a></li>
+    </ul>
+    <h3>保存・共有</h3>
+    <div id="fileStatus" class="file-status"></div>
+    <h3>管理</h3>
+    <ul>
+      <li class="edit-only"><a href="#/settings">設定（名前・ロゴ）</a></li>
+      <li><a href="#/github">GitHubで公開・保存</a></li>
+      <li><a href="#" data-act="export">書き出し（JSON）</a></li>
+      <li class="edit-only"><a href="#" data-act="import">読み込み（JSON）</a></li>
+    </ul>
+    <input type="file" id="importFile" accept=".json,application/json" hidden>
+  </nav>
+  <div id="overlay" class="overlay"></div>
+  <main id="main" class="main"><div class="article">読み込み中…</div></main>
+</div>
+
+<div id="noteSheet" class="note-sheet" aria-live="polite">
+  <div class="note-sheet-inner">
+    <div class="note-sheet-head"><span id="noteSheetTitle">注釈</span><button type="button" id="noteSheetClose" class="note-sheet-close" aria-label="閉じる">×</button></div>
+    <div id="noteSheetBody" class="note-sheet-body content"></div>
+    <div class="note-sheet-foot"><a href="#" id="noteSheetJump" data-sec="">脚注の一覧へ移動 ↓</a></div>
+  </div>
+</div>
+<div id="lightbox" class="lightbox" hidden><figure><img id="lbImg" alt=""><figcaption id="lbCap"></figcaption></figure></div>
+<div id="toast" class="toast"></div>
+
+<!-- 「HTMLファイルに保存」をすると、ここに記事・画像・設定のデータが書き込まれます -->
+<script type="application/json" id="wiki-data"></script>
+
+<script>
+'use strict';
+
+/* =========================================================
+   埋め込みデータの取り出し（ページを書き換える前に、いちばん最初に行う）
+   ========================================================= */
+const MARK = '@@WIKI' + '_DATA@@';
+const dataEl = document.getElementById('wiki-data');
+const EMBEDDED_RAW = dataEl.textContent;
+dataEl.textContent = MARK;
+const PRISTINE = '<!DOCTYPE html>\n' + document.documentElement.outerHTML; // 保存用のひな形
+dataEl.textContent = '';
+
+/* =========================================================
+   基本設定・ユーティリティ
+   ========================================================= */
+const DEFAULT_NAME = 'ことのは百科事典';
+const DEFAULT_TAGLINE = 'だれでも編集できるウェブ百科事典';
+const OLD_LS_KEY = 'kotonoha-wiki-v1';
+const MAIN = 'メインページ';
+const HELP = 'ヘルプ:文法';
+const MAX_HISTORY = 50;
+const BAD_NAME = /[\[\]|<>\\]/;
+const URL_RE = /^(https?:\/\/|mailto:)/i;
+const FSA = typeof window.showSaveFilePicker === 'function'; // ファイルに直接保存できるブラウザか
+// GitHub Pages（https://ユーザー名.github.io/リポジトリ名/）で開いているときは、記事をGitHubのリポジトリに保存する
+const GH = (() => {
+  const m = location.protocol === 'https:' && location.hostname.match(/^([a-z0-9-]+)\.github\.io$/i);
+  if (!m) return null;
+  const seg = location.pathname.split('/')[1] || '';
+  const repo = seg && !/\.html?$/i.test(seg) ? decodeURIComponent(seg) : `${m[1]}.github.io`;
+  return { owner: m[1], repo, full: `${m[1]}/${repo}` };
+})();
+const GH_API = 'https://api.github.com';
+
+const $ = s => document.querySelector(s);
+const main = $('#main');
+const searchInput = $('#searchInput');
+const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const enc = s => encodeURIComponent(s);
+const pageHref = t => '#/page/' + enc(t);
+const editHref = t => '#/edit/' + enc(t);
+const histHref = t => '#/history/' + enc(t);
+const normTitle = t => String(t || '').replace(/\s+/g, ' ').trim();
+const normImgName = s => normTitle(String(s || '').replace(/[\[\]|<>\\]/g, ''));
+const byTitle = (a, b) => a.localeCompare(b, 'ja');
+const pad = n => String(n).padStart(2, '0');
+const fmtDate = ts => { const d = new Date(ts); return `${d.getFullYear()}年${d.getMonth() + 1}月${d.getDate()}日 ${pad(d.getHours())}:${pad(d.getMinutes())}`; };
+const fmtDay = ts => { const d = new Date(ts); return `${d.getFullYear()}年${d.getMonth() + 1}月${d.getDate()}日`; };
+const fmtTime = ts => { const d = new Date(ts); return `${pad(d.getHours())}:${pad(d.getMinutes())}`; };
+const newId = () => (window.crypto && crypto.randomUUID) ? crypto.randomUUID() : Date.now().toString(36) + Math.random().toString(36).slice(2);
+const siteName = () => db.settings.name;
+
+function toast(msg) {
+  const t = $('#toast');
+  t.textContent = msg;
+  t.classList.add('show');
+  clearTimeout(toast.timer);
+  toast.timer = setTimeout(() => t.classList.remove('show'), 2600);
+}
+
+/* =========================================================
+   ブラウザ内の保存（IndexedDB、使えなければ localStorage）
+   ========================================================= */
+const store = (() => {
+  let dbp = null;
+  const open = () => dbp || (dbp = new Promise((res, rej) => {
+    setTimeout(() => rej(new Error('IndexedDB timeout')), 4000); // 応答がなければ localStorage を使う
+    const r = indexedDB.open('kotonoha-wiki', 1);
+    r.onupgradeneeded = () => r.result.createObjectStore('kv');
+    r.onsuccess = () => res(r.result);
+    r.onerror = () => rej(r.error);
+  }));
+  const run = async (mode, fn) => {
+    const d = await open();
+    return new Promise((res, rej) => {
+      const t = d.transaction('kv', mode);
+      const req = fn(t.objectStore('kv'));
+      t.oncomplete = () => res(req.result);
+      t.onerror = t.onabort = () => rej(t.error || new Error('IndexedDB error'));
+    });
+  };
+  const LS = 'kotonoha-wiki:';
+  return {
+    async get(k) {
+      let v;
+      try { v = await run('readonly', s => s.get(k)); } catch (e) { /* localStorage を見る */ }
+      if (v !== undefined) return v;
+      try { const s = localStorage.getItem(LS + k); return s ? JSON.parse(s) : undefined; } catch (e) { return undefined; }
+    },
+    async set(k, v) {
+      try { await run('readwrite', s => s.put(v, k)); }
+      catch (e) { localStorage.setItem(LS + k, JSON.stringify(v)); } // これも失敗したら例外
+    },
+  };
+})();
+
+/* データの形
+   db = { version, id, savedAt, settings: {name, tagline, logo}, images: {名前: {data, time}},
+          pages: {ページ名: { created, revs: [{ text, time, summary }] }} }   ※revs の最後が現在の版 */
+let db = null;
+let fileHandle = null;   // 保存先のHTMLファイル
+let fileSavedAt = -1;    // HTMLファイルに書き込んだデータの savedAt
+
+function isValidDb(d) {
+  if (!d || typeof d.pages !== 'object' || d.pages === null) return false;
+  return Object.values(d.pages).every(p => p && Array.isArray(p.revs) && p.revs.length &&
+    p.revs.every(r => r && typeof r.text === 'string' && typeof r.time === 'number'));
+}
+function normalize(d) {
+  // 手を付けていないヘルプページは、新しい文法の説明に入れかえる
+  if ((d.version || 1) < 8) {
+    const h = d.pages[HELP];
+    if (h && h.revs.length === 1) h.revs[0].text = seed().pages[HELP].revs[0].text;
+  }
+  d.version = 8;
+  if (!d.id) d.id = newId();
+  d.settings = Object.assign({ name: DEFAULT_NAME, tagline: DEFAULT_TAGLINE, logo: '' }, d.settings || {});
+  if (!d.images || typeof d.images !== 'object') d.images = {};
+  if (typeof d.savedAt !== 'number') d.savedAt = 0;
+  return d;
+}
+
+// 前の版（localStorage 保存）のデータを引き継ぐ。手を付けていないサンプル記事は消す/新しくする
+function migrateOld() {
+  let old;
+  try { old = JSON.parse(localStorage.getItem(OLD_LS_KEY) || 'null'); } catch (e) { return null; }
+  if (!isValidDb(old)) return null;
+  const fresh = seed();
+  for (const t of ['富士山', 'ネコ']) if (old.pages[t] && old.pages[t].revs.length === 1) delete old.pages[t];
+  for (const t of [MAIN, HELP]) if (!old.pages[t] || old.pages[t].revs.length === 1) old.pages[t] = fresh.pages[t];
+  return old;
+}
+
+function embeddedDb() {
+  try {
+    const t = EMBEDDED_RAW.trim();
+    if (t) { const d = JSON.parse(t); if (isValidDb(d)) return d; }
+  } catch (e) { console.error(e); }
+  return null;
+}
+
+async function init() {
+  if (GH) return initGh();
+  const embedded = embeddedDb();
+
+  const id = embedded ? embedded.id : await store.get('default-id');
+  let local = id ? await store.get('wiki:' + id) : undefined;
+  if (!isValidDb(local)) local = undefined;
+
+  // ブラウザ内とHTMLファイル内のデータのうち、新しい方を使う
+  if (local && (!embedded || (local.savedAt || 0) >= (embedded.savedAt || 0))) db = local;
+  else if (embedded) db = embedded;
+  else db = migrateOld() || seed();
+  normalize(db);
+
+  if (!embedded) await store.set('default-id', db.id).catch(() => {});
+  if (db !== local) await persist().catch(() => {});
+  fileSavedAt = embedded ? embedded.savedAt : -1;
+  try {
+    const h = await store.get('handle:' + db.id);
+    if (h && typeof h.createWritable === 'function') fileHandle = h;
+  } catch (e) { /* なし */ }
+  if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
+}
+
+const persist = () => store.set('wiki:' + db.id, db);
+
+// 保存（ブラウザ内 → HTMLファイル）
+async function save() {
+  if (!canEdit()) { toast('閲覧専用です（編集するには「GitHubで公開・保存」で連携してください）'); return false; }
+  const prev = db.savedAt;
+  db.savedAt = Date.now();
+  if (GH) {
+    // GitHubに送る。ブラウザ内の保存は、送れなかったときの控え
+    await persist().catch(e => console.error(e));
+    ghSchedule();
+    return true;
+  }
+  try { await persist(); }
+  catch (e) {
+    console.error(e);
+    db.savedAt = prev;
+    toast('保存に失敗しました（容量不足の可能性があります）');
+    return false;
+  }
+  syncFile();
+  return true;
+}
+
+const getPage = t => Object.prototype.hasOwnProperty.call(db.pages, t) ? db.pages[t] : null;
+const getText = t => { const p = getPage(t); return p ? p.revs[p.revs.length - 1].text : null; };
+const getImage = n => Object.prototype.hasOwnProperty.call(db.images, n) ? db.images[n] : null;
+const updatedAt = p => p.revs[p.revs.length - 1].time;
+const allTitles = () => Object.keys(db.pages).sort(byTitle);
+
+async function savePage(title, text, summary) {
+  const isNew = !getPage(title);
+  const p = isNew ? (db.pages[title] = { created: Date.now(), revs: [] }) : db.pages[title];
+  p.revs.push({ text, time: Date.now(), summary: summary || '' });
+  const removed = p.revs.length > MAX_HISTORY ? p.revs.splice(0, p.revs.length - MAX_HISTORY) : [];
+  gh.note = `「${title}」を${isNew ? '作成' : '編集'}${summary ? '：' + summary : ''}`;
+  if (await save()) return true;
+  p.revs.pop();
+  p.revs.unshift(...removed);
+  if (isNew) delete db.pages[title];
+  return false;
+}
+
+/* =========================================================
+   GitHubへの保存（GitHub Pages で公開しているとき）
+   記事・設定は data.json、画像は img/ フォルダに保存する
+   ========================================================= */
+const gh = {
+  token: '',      // 編集用のトークン（このブラウザだけに保存）
+  sha: null,      // GitHub上の data.json の版
+  etag: '',       // 更新の確認用
+  pending: false, // まだGitHubに送っていない変更がある
+  busy: false,
+  error: '',
+  note: '',       // 次の保存の説明
+  timer: 0,
+  checkedAt: 0,
+};
+const canEdit = () => !GH || !!gh.token;
+const tokenKey = () => 'kotonoha-wiki:gh-token:' + (GH ? GH.full.toLowerCase() : '');
+const ghStateKey = () => 'gh-state:' + GH.full.toLowerCase();
+const ghSaveState = () => store.set(ghStateKey(), { id: db.id, sha: gh.sha, pending: gh.pending }).catch(() => {});
+
+function bytesToB64(bytes) {
+  let bin = '';
+  for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+  return btoa(bin);
+}
+const utf8ToB64 = s => bytesToB64(new TextEncoder().encode(s));
+const b64ToUtf8 = s => new TextDecoder().decode(Uint8Array.from(atob(s.replace(/\s/g, '')), c => c.charCodeAt(0)));
+const ghUrl = path => `${GH_API}/repos/${GH.owner}/${encodeURIComponent(GH.repo)}/contents/${path}`;
+
+function ghFetch(url, opts = {}, token = gh.token) {
+  const headers = { Accept: 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28', ...(opts.headers || {}) };
+  if (token) headers.Authorization = 'Bearer ' + token;
+  return fetch(url, { cache: 'no-store', ...opts, headers });
+}
+
+async function ghError(res) {
+  let msg = '';
+  try { msg = (await res.json()).message || ''; } catch (e) { /* なし */ }
+  if (res.status === 401) return new Error('トークンが正しくないか、期限が切れています');
+  if (res.status === 403 && /rate limit/i.test(msg)) return new Error('GitHubへのアクセス回数の上限に達しました。しばらく待ってください');
+  if (res.status === 403) return new Error('このトークンには書き込みの権限がありません（Contents を Read and write にしてください）');
+  if (res.status === 404) return new Error(`リポジトリ「${GH.full}」が見つからないか、トークンで使えるリポジトリに入っていません`);
+  return new Error(`GitHubのエラー（${res.status}）${msg ? '：' + msg : ''}`);
+}
+
+function parseDb(text) {
+  const d = JSON.parse(text);
+  if (!isValidDb(d)) throw new Error('data.json の形式が違います');
+  return d;
+}
+
+// data.json を読む。返り値: {data, sha, etag} / {data: null}（まだない）/ {notModified: true}
+async function ghLoad(etag) {
+  const cond = etag ? { 'If-None-Match': etag } : {};
+  if (gh.token) {
+    const res = await ghFetch(ghUrl('data.json'), { headers: cond });
+    if (res.status === 304) return { notModified: true };
+    if (res.status === 404) return { data: null };
+    if (!res.ok) throw await ghError(res);
+    const j = await res.json();
+    let text;
+    if (j.encoding === 'base64' && j.content) text = b64ToUtf8(j.content);
+    else { // 1MBより大きいファイルは中身が別
+      const r2 = await ghFetch(ghUrl('data.json'), { headers: { Accept: 'application/vnd.github.raw' } });
+      if (!r2.ok) throw await ghError(r2);
+      text = await r2.text();
+    }
+    return { data: parseDb(text), sha: j.sha, etag: res.headers.get('ETag') || '' };
+  }
+  // 閲覧だけの人
+  let res = null;
+  try { res = await ghFetch(ghUrl('data.json'), { headers: { Accept: 'application/vnd.github.raw', ...cond } }); } catch (e) { /* 下で Pages から読む */ }
+  if (res && res.status === 304) return { notModified: true };
+  if (res && res.status === 404) return { data: null };
+  if (res && res.ok) return { data: parseDb(await res.text()), etag: res.headers.get('ETag') || '' };
+  // 回数制限などでAPIが使えないときは、GitHub Pages 上の data.json を読む（反映が少し遅れる）
+  const r2 = await fetch('data.json?t=' + Date.now(), { cache: 'no-store' });
+  if (r2.status === 404) return { data: null };
+  if (!r2.ok) throw new Error(`data.json を読み込めませんでした（${r2.status}）`);
+  return { data: parseDb(await r2.text()), etag: '' };
+}
+
+async function ghPut(path, b64, sha, message) {
+  const body = { message, content: b64 };
+  if (sha) body.sha = sha;
+  const res = await ghFetch(ghUrl(path), { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+  if (res.status === 409 || (res.status === 422 && !sha)) { const e = new Error('conflict'); e.conflict = true; throw e; }
+  if (!res.ok) throw await ghError(res);
+  return res.json();
+}
+
+// GitHubに送る形（画像は data.json に入れず、img/ のファイルを指す）
+const serializeDb = () => JSON.stringify({
+  ...db,
+  images: Object.fromEntries(Object.entries(db.images).map(([n, im]) => [n, { file: im.file, time: im.time, size: im.size }])),
+}, null, 1);
+
+const IMG_EXT = { 'image/webp': 'webp', 'image/jpeg': 'jpg', 'image/png': 'png', 'image/gif': 'gif', 'image/svg+xml': 'svg' };
+async function ghUploadImages() {
+  for (const [n, im] of Object.entries(db.images)) {
+    if (im.file || !im.data) continue;
+    const m = im.data.match(/^data:([^;,]+)(;base64)?,([\s\S]*)$/);
+    if (!m) continue;
+    const b64 = m[2] ? m[3] : utf8ToB64(decodeURIComponent(m[3]));
+    const path = `img/${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}.${IMG_EXT[m[1]] || 'bin'}`;
+    await ghPut(path, b64, null, `画像「${n}」を追加`);
+    im.file = path;
+    im.size = Math.round(b64.length * 0.75);
+  }
+}
+
+function ghSchedule() {
+  gh.pending = true;
+  gh.error = '';
+  ghSaveState();
+  clearTimeout(gh.timer);
+  gh.timer = setTimeout(ghPush, 700);
+  updateFileStatus();
+}
+
+async function ghPush() {
+  clearTimeout(gh.timer);
+  if (!GH || !gh.token || !db || gh.busy) return; // 送信中に増えた変更は、下のくり返しで送る
+  gh.busy = true;
+  gh.error = '';
+  updateFileStatus();
+  try {
+    while (gh.pending) {
+      const at = db.savedAt;
+      await ghUploadImages();
+      const note = gh.note || 'ウィキを更新';
+      let res;
+      try { res = await ghPut('data.json', utf8ToB64(serializeDb()), gh.sha, note); }
+      catch (e) {
+        if (!e.conflict) throw e;
+        if (await ghResolveConflict()) continue;
+        break;
+      }
+      gh.sha = res.content.sha;
+      gh.etag = '';
+      if (db.savedAt === at) { gh.pending = false; gh.note = ''; }
+      persist().catch(() => {}); // 画像の送り先も控えておく
+      ghSaveState();
+    }
+  } catch (e) {
+    console.error(e);
+    gh.error = e.message;
+    toast('GitHubに保存できませんでした：' + e.message);
+  } finally {
+    gh.busy = false;
+    updateFileStatus();
+  }
+}
+
+// 別の端末やタブで先に保存されていたとき
+async function ghResolveConflict() {
+  const remote = await ghLoad();
+  if (!remote.data) { gh.sha = null; return true; }
+  if (confirm('GitHub上の記事が、別の端末かタブで更新されていました。\n\n' +
+    'OK：この画面の内容でGitHubを上書きする\nキャンセル：GitHubの最新の内容を読み込む（この画面で保存した変更は消えます）')) {
+    gh.sha = remote.sha;
+    return true;
+  }
+  ghAdopt(remote);
+  toast('GitHubの最新の内容を読み込みました');
+  return false;
+}
+
+// GitHubから読んだデータに切りかえる
+function ghAdopt(remote) {
+  db = normalize(remote.data);
+  if (remote.sha) gh.sha = remote.sha;
+  gh.etag = remote.etag || '';
+  gh.pending = false;
+  gh.note = '';
+  persist().catch(() => {});
+  if (gh.token) ghSaveState();
+  else store.set(ghStateKey(), { id: db.id, sha: null, pending: false }).catch(() => {});
+  applySettings();
+  refreshView();
+}
+
+// 表示中の画面を描き直す（編集中は描き直さない）
+function refreshView() {
+  if (dirty || !currentHash) return;
+  const y = window.scrollY;
+  route();
+  window.scrollTo(0, y);
+}
+
+async function initGh() {
+  gh.token = localStorage.getItem(tokenKey()) || '';
+  const st = (await store.get(ghStateKey()).catch(() => undefined)) || {};
+  let local = st.id ? await store.get('wiki:' + st.id).catch(() => undefined) : undefined;
+  if (!isValidDb(local)) local = undefined;
+  let remote = null;
+  try { remote = await ghLoad(); } catch (e) { console.error(e); gh.error = e.message; }
+
+  if (remote && remote.data) {
+    db = remote.data;
+    gh.sha = remote.sha || null;
+    gh.etag = remote.etag || '';
+    // このブラウザに、まだ送れていない変更が残っていたら
+    if (gh.token && local && st.pending) {
+      if (st.sha === gh.sha || confirm('このブラウザに、GitHubへ送れなかった変更が残っています。\nその後GitHub上の記事も別の場所で更新されています。\n\nOK：このブラウザの内容でGitHubを上書きする\nキャンセル：GitHubの内容を使う（このブラウザの変更は消えます）')) {
+        db = local;
+        gh.pending = true;
+      }
+    }
+  } else if (remote) {
+    // まだ data.json がない（はじめて）→ 連携したら今の内容を送る
+    db = embeddedDb() || local || seed();
+    if (gh.token) gh.pending = true;
+  } else {
+    // GitHubに届かない
+    db = local || embeddedDb() || seed();
+    if (gh.token && local && st.pending) { gh.pending = true; gh.sha = st.sha || null; }
+    setTimeout(() => toast(local ? 'GitHubから読み込めなかったため、前に保存した内容を表示しています' : 'GitHubから記事を読み込めませんでした'), 300);
+  }
+  normalize(db);
+  await persist().catch(() => {});
+  if (gh.token) ghSaveState();
+  else store.set(ghStateKey(), { id: db.id, sha: null, pending: false }).catch(() => {});
+  gh.checkedAt = Date.now();
+  if (gh.pending) setTimeout(ghPush, 0);
+}
+
+// タブに戻ってきたとき、GitHub上で更新されていたら読みなおす
+async function ghCheckUpdate() {
+  if (!GH || !db || gh.pending || gh.busy || dirty || Date.now() - gh.checkedAt < 30000) return;
+  gh.checkedAt = Date.now();
+  try {
+    const r = await ghLoad(gh.etag);
+    if (r.notModified || !r.data || gh.pending || gh.busy || dirty) return;
+    if (r.sha && r.sha === gh.sha) { gh.etag = r.etag || ''; return; }
+    if (!r.sha && (r.data.savedAt || 0) <= (db.savedAt || 0)) { gh.etag = r.etag || ''; return; }
+    ghAdopt(r);
+  } catch (e) { console.error(e); }
+}
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') ghCheckUpdate(); });
+
+// 追加したばかりの画像は GitHub Pages に出るまで少しかかるので、そのあいだはAPIから読む
+document.addEventListener('error', e => {
+  const img = e.target;
+  if (!GH || !(img instanceof HTMLImageElement) || img.dataset.retried) return;
+  const m = (img.getAttribute('src') || '').match(/^img\/[\w.-]+$/);
+  if (!m) return;
+  img.dataset.retried = '1';
+  ghFileBlob(m[0]).then(url => { if (url) img.src = url; });
+}, true);
+
+async function ghFileBlob(path) {
+  const c = blobCache.get('file:' + path);
+  if (c) return c.url;
+  try {
+    const res = await ghFetch(ghUrl(path), { headers: { Accept: 'application/vnd.github.raw' } });
+    if (!res.ok) return null;
+    const url = URL.createObjectURL(await res.blob());
+    blobCache.set('file:' + path, { url });
+    return url;
+  } catch (e) { return null; }
+}
+
+// トークンを確かめて連携する
+async function ghConnect(token) {
+  const res = await ghFetch(`${GH_API}/repos/${GH.owner}/${encodeURIComponent(GH.repo)}`, {}, token);
+  if (!res.ok) throw await ghError(res);
+  const repo = await res.json();
+  if (!repo.permissions || !repo.permissions.push) throw new Error('このトークンでは、このリポジトリに書き込めません');
+  gh.token = token;
+  localStorage.setItem(tokenKey(), token);
+  gh.etag = '';
+  const remote = await ghLoad();
+  if (remote.data) {
+    gh.sha = remote.sha;
+    ghAdopt(remote);
+  } else {
+    gh.sha = null;
+    ghSchedule(); // はじめての保存
+  }
+  applyMode();
+}
+
+function ghDisconnect() {
+  localStorage.removeItem(tokenKey());
+  gh.token = '';
+  gh.pending = false;
+  clearTimeout(gh.timer);
+  applyMode();
+}
+
+// 閲覧だけの人には編集用のボタンを出さない
+function applyMode() {
+  document.body.classList.toggle('readonly', !canEdit());
+  updateFileStatus();
+}
+
+/* =========================================================
+   HTMLファイルへの保存（記事入りのHTMLを作る）
+   ========================================================= */
+function buildHtml() {
+  const json = JSON.stringify(db).replace(/</g, '\\u003c');
+  return PRISTINE.replace(MARK, () => json);
+}
+
+let syncBusy = false, syncAgain = false;
+async function syncFile() {
+  if (!fileHandle) { updateFileStatus(); return; }
+  if (syncBusy) { syncAgain = true; return; }
+  syncBusy = true;
+  try {
+    do {
+      syncAgain = false;
+      const at = db.savedAt;
+      let perm = await fileHandle.queryPermission({ mode: 'readwrite' });
+      if (perm !== 'granted') perm = await fileHandle.requestPermission({ mode: 'readwrite' });
+      if (perm !== 'granted') throw new Error('ファイルへの書き込みが許可されませんでした');
+      const w = await fileHandle.createWritable();
+      await w.write(buildHtml());
+      await w.close();
+      fileSavedAt = at;
+    } while (syncAgain);
+  } catch (e) {
+    console.error(e);
+    toast('HTMLファイルに保存できませんでした。左のメニューの「今すぐ保存」を押してください');
+  } finally {
+    syncBusy = false;
+    updateFileStatus();
+  }
+}
+
+async function chooseFile() {
+  let h;
+  try {
+    h = await window.showSaveFilePicker({
+      suggestedName: 'index.html',
+      types: [{ description: 'HTMLファイル', accept: { 'text/html': ['.html', '.htm'] } }],
+    });
+  } catch (e) {
+    if (e.name !== 'AbortError') toast('保存先を選べませんでした：' + e.message);
+    return;
+  }
+  fileHandle = h;
+  try { await store.set('handle:' + db.id, h); } catch (e) { /* 次回また選ぶ */ }
+  await syncFile();
+  if (fileSavedAt === db.savedAt) toast(`${h.name} に保存しました`);
+}
+
+function downloadHtml() {
+  const blob = new Blob([buildHtml()], { type: 'text/html' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = 'index.html';
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  toast('記事入りのHTMLファイルをダウンロードしました');
+}
+
+function updateFileStatus() {
+  const el = $('#fileStatus');
+  if (!el || !db) return;
+  if (GH) {
+    if (!gh.token) {
+      el.innerHTML = `<p class="fs-note">GitHubで公開中です。</p><div class="fs-sub"><a href="#/github">編集する人はこちら</a></div>`;
+    } else {
+      el.innerHTML = (gh.busy ? `<p class="fs-note">GitHubに保存しています…</p>`
+        : gh.error ? `<p class="fs-err">⚠ GitHubに保存できませんでした</p><a href="#" data-act="ghpush"><b>もう一度保存する</b></a>`
+        : gh.pending ? `<p class="fs-warn">● まだ保存していない変更があります</p><a href="#" data-act="ghpush"><b>今すぐ保存</b></a>`
+        : `<p class="fs-ok">✓ GitHubに保存済み</p>`)
+        + `<div class="fs-sub"><a href="#/github">GitHub連携の設定</a></div>`;
+    }
+    return;
+  }
+  const dl = '<a href="#" data-act="download">記事入りHTMLをダウンロード</a>';
+  if (!FSA) {
+    el.innerHTML = `<p class="fs-note">このブラウザではHTMLファイルへ直接保存できません。ほかの人に見せるときは、ダウンロードしたHTMLを渡してください。</p>${dl}`;
+  } else if (!fileHandle) {
+    el.innerHTML = `<p class="fs-note">記事は今、このブラウザの中だけに保存されています。</p>
+      <a href="#" data-act="choose"><b>HTMLファイルに保存…</b></a><div class="fs-sub">${dl}</div>`;
+  } else {
+    const name = esc(fileHandle.name);
+    el.innerHTML = (db.savedAt !== fileSavedAt
+      ? `<p class="fs-warn">● ${name} に未保存の変更があります</p><a href="#" data-act="sync"><b>今すぐ保存</b></a>`
+      : `<p class="fs-ok">✓ ${name} に保存済み</p>`)
+      + `<div class="fs-sub"><a href="#" data-act="choose">保存先を変更</a> ｜ <a href="#" data-act="download">ダウンロード</a></div>`;
+  }
+}
+
+/* =========================================================
+   画像
+   ========================================================= */
+const readAsDataURL = file => new Promise((res, rej) => {
+  const r = new FileReader();
+  r.onload = () => res(r.result);
+  r.onerror = () => rej(new Error('ファイルを読み込めませんでした'));
+  r.readAsDataURL(file);
+});
+const loadImg = src => new Promise((res, rej) => {
+  const i = new Image();
+  i.onload = () => res(i);
+  i.onerror = () => rej(new Error('画像を読み込めませんでした'));
+  i.src = src;
+});
+
+// 大きい画像は縮小して保存（HTMLファイルが重くなりすぎないように）
+async function processImage(file, maxSize) {
+  if (!file.type.startsWith('image/')) throw new Error('画像ファイルを選んでください');
+  const dataUrl = await readAsDataURL(file);
+  if (/^image\/(gif|svg\+xml)$/.test(file.type)) {
+    if (file.size > 3 * 1024 * 1024) throw new Error('GIF・SVG画像は3MBまでです');
+    return dataUrl;
+  }
+  const img = await loadImg(dataUrl);
+  const scale = Math.min(1, maxSize / Math.max(img.naturalWidth, img.naturalHeight));
+  if (scale === 1 && file.size < 300 * 1024) return dataUrl;
+  const c = document.createElement('canvas');
+  c.width = Math.max(1, Math.round(img.naturalWidth * scale));
+  c.height = Math.max(1, Math.round(img.naturalHeight * scale));
+  c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+  let out = c.toDataURL('image/webp', 0.85);
+  if (!out.startsWith('data:image/webp')) out = c.toDataURL('image/jpeg', 0.85);
+  return out;
+}
+
+function uniqueImageName(base) {
+  const b = normImgName(base) || '画像';
+  let n = b, i = 2;
+  while (getImage(n)) n = `${b} (${i++})`;
+  return n;
+}
+
+async function addImage(file, name) {
+  const data = await processImage(file, 1600);
+  const n = uniqueImageName(name);
+  db.images[n] = { data, time: Date.now() };
+  return n;
+}
+
+// 表示用に blob URL を使う（毎回長い data URL を描画しないため）
+const blobCache = new Map();
+function imageSrc(name) {
+  const im = getImage(name);
+  if (!im) return null;
+  if (!im.data) { // GitHubに保存した画像
+    if (!im.file) return null;
+    const f = blobCache.get('file:' + im.file);
+    return f ? f.url : im.file;
+  }
+  let c = blobCache.get(name);
+  if (!c || c.data !== im.data) {
+    if (c) URL.revokeObjectURL(c.url);
+    let url = im.data;
+    try {
+      const [head, body] = im.data.split(',');
+      const mime = (head.match(/^data:([^;,]+)/) || [])[1] || 'application/octet-stream';
+      const bin = head.includes(';base64') ? atob(body) : decodeURIComponent(body);
+      const arr = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
+      url = URL.createObjectURL(new Blob([arr], { type: mime }));
+    } catch (e) { /* data URL のまま使う */ }
+    c = { data: im.data, url };
+    blobCache.set(name, c);
+  }
+  return c.url;
+}
+
+/* =========================================================
+   文法パーサー（文法.txt 準拠）
+   ========================================================= */
+const PH_S = '', PH_E = '', CM = '';
+const PH_RE = /(\d+)/g;
+const INLINE = { "'": ['<b>', '</b>'], '/': ['<i>', '</i>'], '|': ['<span class="thin">', '</span>'], '_': ['<sub>', '</sub>'] };
+const ST_O = '', ST_C = ''; // 取り消し線 >-…-< の始まりと終わりの印
+const STRIKE_RE = />-([^\n]+?)-</g;
+// \…\ と <…> を取りのぞく（>-…-< の < をコメントと間違えないようにする）
+const stripEscCmt = s => String(s || '').replace(/\\[\s\S]*?\\/g, '').replace(/>-([^\n]+?)-<|<[\s\S]*?>/g, (m, c) => c !== undefined ? c : '');
+
+function renderWiki(src, ctx = {}) {
+  ctx = { ...ctx, notes: [] }; // notes: 注釈の中身（番号順）
+
+  // 1行目の >>[[転送先]] は転送ページの印として表示
+  let redirectBox = '';
+  const rd = parseRedirect(src);
+  if (rd) {
+    const t = rd.target;
+    redirectBox = `<div class="redirect-box"><span class="redirect-arrow">↪</span>転送ページ：${getPage(t)
+      ? `<a href="${pageHref(t)}">${esc(t)}</a>`
+      : `<a class="new" href="${editHref(t)}" title="「${esc(t)}」はまだありません（クリックで作成）">${esc(t)}</a>`}</div>`;
+    if (!rd.rest.trim()) return redirectBox;
+    src = rd.rest;
+  }
+
+  const tokens = [];
+  const tok = html => PH_S + (tokens.push(html) - 1) + PH_E;
+  let text = String(src).replace(/\r\n?/g, '\n').replace(/[-]/g, '');
+
+  text = text.replace(/[]/g, '');
+
+  // 1. \…\ 特殊記号無効化（\\ は「\」そのもの）
+  text = text.replace(/\\([\s\S]*?)\\/g, (m, c) => tok(c === '' ? '<span class="bs">\\</span>' : esc(c).replace(/\n/g, '<br>')));
+  // 1.5 >-…-< 取り消し線（< がコメントと間違えられないよう、先に印に置きかえる）
+  text = text.replace(STRIKE_RE, (m, c) => ST_O + c + ST_C);
+  // 2. <…> コメントアウト
+  text = text.replace(/<[\s\S]*?>/g, CM);
+  // 3. {カテゴリ} → その場所には表示せず、最後にまとめて表示
+  const cats = [];
+  text = text.replace(/\{([^{}\n]+)\}/g, (m, c) => {
+    const n = normCat(c.replace(PH_RE, ''));
+    if (!n) return m;
+    if (!cats.includes(n)) cats.push(n);
+    return CM; // カテゴリだけの行は行ごと消える
+  });
+
+  const out = [];
+  const headings = [];
+  let firstHeading = -1;
+  let list = null;
+  const flush = () => {
+    if (!list) return;
+    out.push(`<${list.type}>${list.items.map(i => `<li>${i}</li>`).join('')}</${list.type}>`);
+    list = null;
+  };
+
+  for (const raw of text.split('\n')) {
+    const hadComment = raw.includes(CM);
+    const line = raw.split(CM).join('');
+    if (hadComment && line.trim() === '') continue; // コメントだけの行は行ごと消す
+    let m;
+
+    // --- 水平線
+    if (/^-{3,}\s*$/.test(line)) { flush(); out.push('<hr>'); continue; }
+
+    // =大見出し= ==中見出し== ===小見出し=== ====小々見出し====
+    if ((m = line.match(/^(={1,4})(.+?)(={1,4})\s*$/)) && m[1].length === m[3].length && m[2].trim()) {
+      flush();
+      const level = m[1].length;
+      const html = inline(m[2].trim(), tok, ctx);
+      const id = 'sec-' + headings.length;
+      headings.push({ level, id, html });
+      if (firstHeading < 0) firstHeading = out.length;
+      out.push(`<h${level + 1} id="${id}">${html}</h${level + 1}>`);
+      continue;
+    }
+
+    // *箇条書き  #番号書き
+    if ((m = line.match(/^([*#])(.*)$/))) {
+      const type = m[1] === '*' ? 'ul' : 'ol';
+      if (!list || list.type !== type) { flush(); list = { type, items: [] }; }
+      list.items.push(inline(m[2], tok, ctx));
+      continue;
+    }
+
+    // 普通の行（改行はそのまま）
+    flush();
+    out.push(line.trim() === '' ? '<div class="ln"><br></div>' : `<div class="ln">${inline(line, tok, ctx)}</div>`);
+  }
+  flush();
+
+  // 注釈があれば、最後に「脚注」の欄を付ける
+  if (ctx.notes.length) {
+    const level = headings.length ? Math.min(...headings.map(h => h.level)) : 1;
+    headings.push({ level, id: 'sec-notes', html: '脚注' });
+    if (firstHeading < 0) firstHeading = out.length;
+    out.push(`<h${level + 1} id="sec-notes">脚注</h${level + 1}><ol class="footnotes">${ctx.notes.map((n, i) =>
+      `<li id="note-${i + 1}"><a href="#" class="note-back" data-sec="ref-${i + 1}" title="本文に戻る">↑</a> ${n}</li>`).join('')}</ol>`);
+  }
+
+  // 見出しが3つ以上なら目次を入れる
+  if (ctx.toc && headings.length >= 3) out.splice(firstHeading, 0, buildToc(headings, tokens));
+
+  return redirectBox + restore(out.join(''), tokens) + (ctx.cats === false ? '' : catBox(cats));
+}
+
+/* ---------- カテゴリ ---------- */
+const CAT = 'カテゴリ:';
+// カテゴリ名として使えれば整えた名前を、使えなければ '' を返す
+function normCat(s) {
+  const n = normTitle(s);
+  return n && !validTitleError(CAT + n) ? n : '';
+}
+// 本文に書かれたカテゴリ（\…\ と <…> の中は除く）
+function extractCategories(src) {
+  const t = stripEscCmt(src);
+  const out = [];
+  for (const m of t.matchAll(/\{([^{}\n]+)\}/g)) {
+    const n = normCat(m[1]);
+    if (n && !out.includes(n)) out.push(n);
+  }
+  return out;
+}
+function catBox(cats) {
+  if (!cats.length) return '';
+  return `<div class="catlinks"><a href="#/categories">カテゴリ</a>: ${cats.map(c =>
+    `<a href="${pageHref(CAT + c)}">${esc(c)}</a>`).join(' ｜ ')}</div>`;
+}
+// カテゴリのページに出す一覧（下位カテゴリとページ）
+function categoryListing(name) {
+  const subs = [], pages = [];
+  for (const t of allTitles()) {
+    if (t === CAT + name || !extractCategories(getText(t)).includes(name)) continue;
+    (t.startsWith(CAT) ? subs : pages).push(t);
+  }
+  const li = (t, label) => `<li><a href="${pageHref(t)}">${esc(label)}</a></li>`;
+  return `<div class="cat-listing">
+    ${subs.length ? `<h2 class="cat-h">下位カテゴリ</h2><p class="muted">${subs.length} 件</p>
+      <ul class="list-cols">${subs.map(t => li(t, t.slice(CAT.length))).join('')}</ul>` : ''}
+    <h2 class="cat-h">カテゴリ「${esc(name)}」に含まれるページ</h2>
+    <p class="muted">${pages.length} ページ</p>
+    ${pages.length ? `<ul class="list-cols">${pages.map(t => li(t, t)).join('')}</ul>` : '<p>まだこのカテゴリに入っているページはありません。</p>'}
+  </div>`;
+}
+
+// >>[[転送先]]（本文の1行目）
+const REDIRECT_RE = /^[ \t]*>>[ \t]*\[\[([^\[\]\n|]+)(?:\|[^\[\]\n]*)?\]\][^\n]*(?:\n|$)/;
+function parseRedirect(src) {
+  const s = String(src || '');
+  const m = s.match(REDIRECT_RE);
+  if (!m) return null;
+  const target = normTitle(m[1]);
+  return target ? { target, rest: s.slice(m[0].length) } : null;
+}
+// そのページが転送ページなら転送先の名前を返す
+function redirectTarget(title) {
+  const text = getText(title);
+  const r = text === null ? null : parseRedirect(text);
+  return r ? r.target : null;
+}
+
+function restore(html, tokens) {
+  for (let i = 0; i < 10 && html.includes(PH_S); i++) html = html.replace(PH_RE, (m, n) => tokens[+n] ?? '');
+  return html;
+}
+
+function buildToc(headings, tokens) {
+  const min = Math.min(...headings.map(h => h.level));
+  const cnt = [0, 0, 0, 0];
+  const items = headings.map(h => {
+    const d = h.level - min;
+    cnt[d]++;
+    for (let k = d + 1; k < 4; k++) cnt[k] = 0;
+    const num = cnt.slice(0, d + 1).map(n => n || 1).join('.');
+    const label = restore(h.html, tokens).replace(/<sup class="ref"[\s\S]*?<\/sup>/g, '').replace(/<[^>]*>/g, '');
+    return `<li class="d${d}"><a href="#" data-sec="${h.id}"><span class="toc-num">${num}</span>${label}</a></li>`;
+  });
+  return `<div class="toc"><div class="toc-title">目次 <button type="button" class="toc-toggle">[非表示]</button></div><ul>${items.join('')}</ul></div>`;
+}
+
+// 行内の書式（注釈・引用・リンク・画像 → 太字・斜体・細字・下付き）
+function inline(s, tok, ctx) {
+  return fmt(linkify(s, tok, ctx));
+}
+
+// 注釈・引用・リンク・画像を部品（tok）に置き換える
+const NOTE_RE = /\[\[\[((?:[^\[\]\n]|\[\[[^\[\]\n]*\]\]|\[[^\[\]\n]*\])+?)\]\]\]/g; // 中にリンクや画像があってもよい
+function linkify(s, tok, ctx) {
+  s = s.replace(NOTE_RE, (m, body) => tok(makeNote(body, tok, ctx)));
+  s = s.replace(/\[\[([^\[\]\n]+?)\]\]/g, (m, body) => tok(makeLink(body, true, ctx)));
+  // [ ] は内側から順に処理する（表の中の画像などに対応）
+  for (let prev = ''; prev !== s;) {
+    prev = s;
+    s = s.replace(/\[([^\[\]\n]+)\]/g, (m, body) => tok(makeBracket(body, ctx)));
+  }
+  // 表の ||…|| と区別するため、引用は [ ] の後で処理する
+  s = s.replace(/\|\|([^\n]+?)\|\|/g, (m, body) => tok(makeQuote(body, tok, ctx)));
+  return s;
+}
+
+// [URL]（外部リンク）  [画像|説明]（画像）  [題名|項目=内容|…]（表）
+function makeBracket(body, ctx) {
+  if (!body.includes('|')) return makeLink(body, false, ctx);
+  const parts = body.split('|');
+  if (parts.slice(1).some(p => p.includes('='))) return makeTable(parts[0], parts.slice(1));
+  return makeImage(body);
+}
+
+// 表：|項目=内容 で1行、||内容|| は2列に分けず1行まるごと
+function makeTable(title, items) {
+  const rows = [];
+  const full = x => { if (x.trim()) rows.push(`<tr><td colspan="2" class="ib-full">${fmt(x.trim())}</td></tr>`); };
+  for (let i = 0; i < items.length; i++) {
+    const it = items[i];
+    if (it === '') {
+      if (i + 2 < items.length && items[i + 2] === '') { full(items[i + 1]); i += 2; } // ||…||
+      continue;
+    }
+    const eq = it.indexOf('=');
+    if (eq < 0) { full(it); continue; }
+    rows.push(`<tr><th scope="row">${fmt(it.slice(0, eq).trim())}</th><td>${fmt(it.slice(eq + 1).trim())}</td></tr>`);
+  }
+  const t = title.trim();
+  return `<table class="infobox"><tbody>${t ? `<tr><th colspan="2" class="ib-title">${fmt(t)}</th></tr>` : ''}${rows.join('')}</tbody></table>`;
+}
+
+// [[[注釈]]] → 本文には番号、中身は「脚注」へ
+function makeNote(body, tok, ctx) {
+  const n = ctx.notes.push('');          // 先に番号を確保（注釈の中の注釈にも対応）
+  ctx.notes[n - 1] = inline(body.trim(), tok, ctx);
+  return `<sup class="ref" id="ref-${n}"><a href="#" data-sec="note-${n}" title="脚注 ${n} へ">[${n}]</a></sup>`;
+}
+
+// ||発言|発言者||  ||発言||
+function makeQuote(body, tok, ctx) {
+  const b = linkify(body, tok, ctx);      // リンクの中の | と区別するため、先にリンクを部品にする
+  const bar = b.lastIndexOf('|');
+  const text = (bar < 0 ? b : b.slice(0, bar)).trim();
+  const who = bar < 0 ? '' : b.slice(bar + 1).trim();
+  return `<blockquote class="quote"><div class="quote-text">${fmt(text)}</div>${who ? `<div class="quote-by">${fmt(who)}</div>` : ''}</blockquote>`;
+}
+
+function fmt(s) {
+  let out = '';
+  let i = 0;
+  while (i < s.length) {
+    const c = s[i];
+    if (c === PH_S) { // 置き換え済みの部品はそのまま通す
+      const k = s.indexOf(PH_E, i);
+      out += s.slice(i, k + 1);
+      i = k + 1;
+      continue;
+    }
+    if (c === ST_O) { // 取り消し線
+      const k = s.indexOf(ST_C, i + 1);
+      if (k > i) out += '<s>' + fmt(s.slice(i + 1, k)) + '</s>';
+      i = k > i ? k + 1 : i + 1;
+      continue;
+    }
+    if (c === ST_C) { i++; continue; }
+    if (c === '_' && s[i + 1] === '-') { // _-下線-_（閉じていなければ下付き文字として扱う）
+      const k = s.indexOf('-_', i + 2);
+      if (k > i + 2) {
+        out += '<u>' + fmt(s.slice(i + 2, k)) + '</u>';
+        i = k + 2;
+        continue;
+      }
+    }
+    const tag = INLINE[c];
+    if (tag) {
+      const j = s.indexOf(c, i + 1);
+      if (j > i + 1) {
+        out += tag[0] + fmt(s.slice(i + 1, j)) + tag[1];
+        i = j + 1;
+        continue;
+      }
+    }
+    out += esc(c);
+    i++;
+  }
+  return out;
+}
+
+// [[ページ]] [[ページ|表示名]] [[URL|表示名]] [URL]
+function makeLink(body, isPageSyntax, ctx) {
+  const bar = body.indexOf('|');
+  const target = (bar < 0 ? body : body.slice(0, bar)).replace(PH_RE, '').trim();
+  const labelSrc = bar < 0 ? null : body.slice(bar + 1);
+  const label = labelSrc !== null ? fmt(labelSrc) : esc(target);
+
+  if (!isPageSyntax || URL_RE.test(target)) {
+    const href = URL_RE.test(target) ? target : 'https://' + target;
+    return `<a class="ext" href="${esc(href)}" target="_blank" rel="noopener noreferrer">${label}</a>`;
+  }
+  const title = normTitle(target);
+  if (!title) return label;
+  if (ctx.current && title === ctx.current) return `<span class="selflink">${label}</span>`;
+  if (getPage(title)) return `<a href="${pageHref(title)}" title="${esc(title)}">${label}</a>`;
+  return `<a class="new" href="${editHref(title)}" title="「${esc(title)}」はまだありません（クリックで作成）">${label}</a>`;
+}
+
+// [画像名|説明] [画像のURL|説明]
+function makeImage(body) {
+  const bar = body.indexOf('|');
+  const name = body.slice(0, bar).replace(PH_RE, '').trim();
+  const cap = fmt(body.slice(bar + 1).trim());
+  const src = /^https?:\/\//i.test(name) ? name : imageSrc(normImgName(name));
+  if (!src) return `<a class="img-missing" href="#/images" title="「画像の一覧」で登録できます">画像「${esc(name)}」がありません</a>`;
+  const alt = cap.replace(/<[^>]*>/g, '');
+  return `<figure class="thumb"><img src="${esc(src)}" alt="${alt}" loading="lazy">${cap ? `<figcaption>${cap}</figcaption>` : ''}</figure>`;
+}
+
+// 検索用：マークアップを除いたテキスト
+function plainText(src) {
+  const t = document.createElement('template');
+  t.innerHTML = renderWiki(src).replace(/<br>|<\/div>|<\/li>|<\/h\d>|<\/figcaption>/g, '$&\n');
+  return t.content.textContent;
+}
+
+/* =========================================================
+   画面遷移（#/view/引数）
+   ========================================================= */
+let currentHash = '';
+let dirty = false;
+
+window.addEventListener('hashchange', () => {
+  if (!db) return; // 読み込み中（読み込み後に route() される）
+  if (dirty && location.hash !== currentHash) {
+    if (!confirm('編集内容が保存されていません。このページを離れますか？')) {
+      history.replaceState(null, '', currentHash);
+      return;
+    }
+  }
+  route();
+});
+window.addEventListener('beforeunload', e => {
+  if (dirty || (GH && gh.token && (gh.pending || gh.busy))) { e.preventDefault(); e.returnValue = ''; }
+});
+
+function route() {
+  dirty = false;
+  const h = location.hash.replace(/^#\/?/, '');
+  if (!h) { location.replace(pageHref(MAIN)); return; }
+  currentHash = location.hash;
+  const [view, a, b] = h.split('/').map(x => { try { return decodeURIComponent(x); } catch (e) { return x; } });
+  closeSidebar();
+  hideSuggest();
+  closeLightbox();
+  closeNoteSheet();
+  window.scrollTo(0, 0);
+  // 閲覧だけの人は編集の画面を開けない
+  if (!canEdit() && ['edit', 'new', 'move', 'settings'].includes(view)) {
+    toast('閲覧専用です');
+    location.replace(view === 'edit' && normTitle(a) ? pageHref(normTitle(a)) : pageHref(MAIN));
+    return;
+  }
+  switch (view) {
+    case 'page': return viewPage(normTitle(a) || MAIN, { noredirect: b === 'noredirect' });
+    case 'move': return viewMove(normTitle(a));
+    case 'edit': return normTitle(a) ? viewEdit(normTitle(a), false) : viewEdit('', true);
+    case 'new': return viewEdit('', true);
+    case 'history': return viewHistory(normTitle(a));
+    case 'rev': return viewRev(normTitle(a), parseInt(b, 10));
+    case 'all': return viewAll();
+    case 'recent': return viewRecent();
+    case 'search': return viewSearch(a || '');
+    case 'random': return goRandom();
+    case 'images': return viewImages();
+    case 'settings': return viewSettings();
+    case 'categories': return viewCategories();
+    case 'github': return viewGithub();
+    default: location.replace(pageHref(MAIN));
+  }
+}
+
+function setTitle(t) { document.title = t ? `${t} - ${siteName()}` : siteName(); }
+
+function tabs(title, active, exists) {
+  const t = (key, label, href) => key === active
+    ? `<span class="tab active">${label}</span>`
+    : `<a class="tab" href="${href}">${label}</a>`;
+  const kind = title === MAIN ? 'メインページ' : title.startsWith('ヘルプ:') ? 'ヘルプ' : title.startsWith(CAT) ? 'カテゴリ' : '記事';
+  return `<div class="tabs">
+    <div class="tabs-group"><span class="tab active">${kind}</span></div>
+    <div class="tabs-group">${t('read', '閲覧', pageHref(title))}${canEdit() ? t('edit', exists ? '編集' : '作成', editHref(title)) : ''}${exists ? t('history', '履歴', histHref(title)) : ''}</div>
+  </div>`;
+}
+
+/* ---------- 記事の閲覧 ---------- */
+function viewPage(title, opts = {}) {
+  const p = getPage(title);
+  // 転送ページなら、転送先のページを表示する
+  if (p && !opts.noredirect) {
+    const to = redirectTarget(title);
+    if (to && to !== title && getPage(to)) {
+      history.replaceState(null, '', pageHref(to));
+      currentHash = location.hash;
+      return viewPage(to, { from: title, noredirect: true });
+    }
+  }
+  setTitle(title);
+  const catName = title.startsWith(CAT) ? normCat(title.slice(CAT.length)) : '';
+  if (!p && catName) {
+    // 説明のページがなくても、カテゴリの一覧は表示する
+    main.innerHTML = tabs(title, 'read', false) + `<article class="article">
+      <h1 class="title">${esc(title)}</h1>
+      <div class="notice">このカテゴリの説明はまだありません。 <a class="btn edit-only" href="${editHref(title)}">説明を書く</a></div>
+      ${categoryListing(catName)}
+    </article>`;
+    return;
+  }
+  if (!p) {
+    main.innerHTML = tabs(title, 'read', false) + `<article class="article">
+      <h1 class="title">${esc(title)}</h1>
+      <div class="notice">「<b>${esc(title)}</b>」というページはまだありません。<br><br>
+        <a class="btn btn-primary edit-only" href="${editHref(title)}">このページを作成する</a>
+        <a class="btn" href="#/search/${enc(title)}">「${esc(title)}」を含むページを検索</a>
+      </div></article>`;
+    return;
+  }
+  const back = backlinks(title);
+  main.innerHTML = tabs(title, 'read', true) + `<article class="article">
+      <h1 class="title">${esc(title)}</h1>
+      <div class="from">出典: ${esc(siteName())}</div>
+      ${opts.from ? `<div class="redirected">（<a href="${pageHref(opts.from)}/noredirect" title="転送ページそのものを見る">${esc(opts.from)}</a> から転送）</div>` : ''}
+      <div class="content">${renderWiki(getText(title), { current: title, toc: true, cats: false })}</div>
+      ${catName ? categoryListing(catName) : ''}
+      ${catBox(extractCategories(getText(title)))}
+      ${title === MAIN ? mainExtras() : ''}
+      ${back.length ? `<div class="backlinks">このページへのリンク: ${back.map(t => `<a href="${pageHref(t)}">${esc(t)}</a>`).join(' ｜ ')}</div>` : ''}
+    </article>
+    <div class="page-footer">
+      <span>このページの最終更新日時は ${fmtDate(updatedAt(p))} です。</span>
+      ${title !== MAIN ? `<span class="edit-only"><a href="#/move/${enc(title)}">名前を変更</a> ｜ <button class="link-btn danger" id="delBtn">このページを削除</button></span>` : ''}
+    </div>`;
+  const del = $('#delBtn');
+  if (del) del.onclick = async () => {
+    if (!confirm(`「${title}」を削除しますか？\n履歴もすべて消え、元に戻せません。`)) return;
+    const backup = db.pages[title];
+    delete db.pages[title];
+    if (!(await save())) { db.pages[title] = backup; return; }
+    toast('削除しました');
+    location.hash = pageHref(MAIN);
+  };
+}
+
+/* ---------- ページの名前を変更（移動） ---------- */
+function viewMove(title) {
+  if (!getPage(title) || title === MAIN) { location.replace(pageHref(title || MAIN)); return; }
+  setTitle(`「${title}」の名前を変更`);
+  main.innerHTML = tabs(title, 'move', true) + `<article class="article">
+    <h1 class="title">「${esc(title)}」の名前を変更</h1>
+    <p>ページの名前を変えます。これまでの履歴も新しい名前に引きつがれます。</p>
+    <label class="field">新しい名前<input id="moveTo" type="text" maxlength="100" value="${esc(title)}"></label>
+    <label class="chk"><input type="checkbox" id="leaveRd" checked> 古い名前「${esc(title)}」を転送ページとして残す（古い名前へのリンクも新しいページに転送されます）</label>
+    <p style="margin-top:18px">
+      <button type="button" class="btn btn-primary" id="moveGo">名前を変更する</button>
+      <a class="btn" href="${pageHref(title)}">キャンセル</a>
+    </p>
+  </article>`;
+  const input = $('#moveTo');
+  input.focus();
+  input.select();
+  const go = async () => {
+    const to = normTitle(input.value);
+    if (to === title) { toast('新しい名前を入力してください'); return; }
+    const err = validTitleError(to);
+    if (err) { toast(err); return; }
+    if (getPage(to)) {
+      // このページへの転送ページなら上書きできる
+      if (redirectTarget(to) !== title) { toast('同じ名前のページがすでにあります'); return; }
+      if (!confirm(`「${to}」は「${title}」への転送ページです。上書きしてよろしいですか？`)) return;
+    }
+    if (await movePage(title, to, $('#leaveRd').checked)) {
+      toast('名前を変更しました');
+      location.hash = pageHref(to);
+    }
+  };
+  $('#moveGo').onclick = go;
+  input.addEventListener('keydown', e => { if (e.key === 'Enter') go(); });
+}
+
+async function movePage(from, to, leaveRedirect) {
+  const p = db.pages[from];
+  const oldTo = getPage(to);
+  const now = Date.now();
+  p.revs.push({ text: p.revs[p.revs.length - 1].text, time: now, summary: `「${from}」から「${to}」へ名前を変更` });
+  const removed = p.revs.length > MAX_HISTORY ? p.revs.splice(0, p.revs.length - MAX_HISTORY) : [];
+  db.pages[to] = p;
+  delete db.pages[from];
+  if (leaveRedirect) {
+    db.pages[from] = { created: now, revs: [{ text: `>>[[${to}]]`, time: now, summary: `「${to}」へ名前を変更したため転送` }] };
+  }
+  if (await save()) return true;
+  // 失敗したら元に戻す
+  p.revs.pop();
+  p.revs.unshift(...removed);
+  db.pages[from] = p;
+  if (oldTo) db.pages[to] = oldTo; else delete db.pages[to];
+  return false;
+}
+
+function backlinks(title) {
+  const res = [];
+  for (const t of Object.keys(db.pages)) {
+    if (t === title) continue;
+    const re = /\[\[([^\[\]\n|]+)(?:\|[^\[\]\n]*)?\]\]/g;
+    const text = getText(t);
+    let m;
+    while ((m = re.exec(text))) if (normTitle(m[1]) === title) { res.push(t); break; }
+  }
+  return res.sort(byTitle);
+}
+
+function mainExtras() {
+  const titles = Object.keys(db.pages);
+  const recent = titles.map(t => ({ t, time: updatedAt(db.pages[t]) })).sort((a, b) => b.time - a.time).slice(0, 6);
+  return `<div class="main-boxes">
+    <div class="mbox"><h2 class="mbox-title">最近更新されたページ</h2>
+      <ul>${recent.map(r => `<li><a href="${pageHref(r.t)}">${esc(r.t)}</a> <span class="muted">${fmtDate(r.time)}</span></li>`).join('')}</ul>
+      <p style="text-align:right"><a href="#/recent">» もっと見る</a></p></div>
+    <div class="mbox"><h2 class="mbox-title">${esc(siteName())}について</h2>
+      <p>現在のページ数： <b>${titles.filter(t => !redirectTarget(t)).length}</b> 本</p>
+      <p>・<a href="#/random">おまかせ表示</a>でランダムに読む</p>
+      <p class="edit-only">・<a href="#/new">新しいページを作成</a>する</p>
+      <p>・<a href="${pageHref(HELP)}">文法のヘルプ</a>を見る</p></div>
+  </div>`;
+}
+
+/* ---------- 編集・作成 ---------- */
+const TOOLS = [
+  { label: '<b>B</b>', title: "太字  '文字'", wrap: ["'", "'"], sample: '太字' },
+  { label: '<i>I</i>', title: '斜体  /文字/', wrap: ['/', '/'], sample: '斜体' },
+  { label: '<span class="thin">細</span>', title: '細字  |文字|', wrap: ['|', '|'], sample: '細字' },
+  { label: '<s>S</s>', title: '取り消し線  >-文字-<', wrap: ['>-', '-<'], sample: '取り消し' },
+  { label: '<u>U</u>', title: '下線  _-文字-_', wrap: ['_-', '-_'], sample: '下線' },
+  { label: 'X<sub>2</sub>', title: '下付き文字  _文字_', wrap: ['_', '_'], sample: '2' },
+  'sep',
+  { label: '大', title: '大見出し  =文字=', line: '=', sample: '大見出し' },
+  { label: '中', title: '中見出し  ==文字==', line: '==', sample: '中見出し' },
+  { label: '小', title: '小見出し  ===文字===', line: '===', sample: '小見出し' },
+  { label: '小々', title: '小々見出し  ====文字====', line: '====', sample: '小々見出し' },
+  'sep',
+  { label: '・箇条', title: '箇条書き  *文字', prefix: '*', sample: '項目' },
+  { label: '1.番号', title: '番号書き  #文字', prefix: '#', sample: '項目' },
+  'sep',
+  { label: '[[ページ]]', title: 'ページへのリンク  [[ページ名]]  /  [[ページ名|表示名]]', wrap: ['[[', ']]'], sample: 'ページ名' },
+  { label: '[外部]', title: '外部サイトへのリンク  [URL]  /  [[URL|表示名]]', wrap: ['[[https://', '|表示名]]'], sample: 'example.com' },
+  { label: '🖼 画像', title: '画像を登録して貼る  [画像名|説明]', upload: true },
+  { label: '▦ 表', title: '表  [題名|項目=内容|項目=内容]', wrap: ['[', '|項目1=内容1|項目2=内容2]'], sample: '題名' },
+  { label: '注<sup>[1]</sup>', title: '注釈  [[[文字]]]（ページの最後の「脚注」に表示）', wrap: ['[[[', ']]]'], sample: '注釈' },
+  { label: '“引用”', title: '発言の引用  ||発言|発言者||', wrap: ['||', '|発言者||'], sample: '発言' },
+  { label: '↪ 転送', title: '転送ページにする  >>[[転送先]]（本文の1行目に書く）', wrap: ['>>[[', ']]'], sample: '転送先のページ名' },
+  { label: '{分類}', title: 'カテゴリ  {カテゴリ名}（ページの一番下に表示）', wrap: ['{', '}'], sample: 'カテゴリ名' },
+  { label: '―', title: '水平線  ---', insert: '---' },
+  { label: '&lt;注&gt;', title: 'コメントアウト  <文字>（表示されません）', wrap: ['<', '>'], sample: 'コメント' },
+  { label: '\\無効\\', title: '特殊記号無効化  \\文字\\', wrap: ['\\', '\\'], sample: '記号' },
+];
+
+const CHEAT = [
+  ["'あA漢'", '太字'], ['/あA漢/', '斜体'], ['|あA漢|', '細字'], ['>-あA漢-<', '取り消し線'], ['_-あA漢-_', '下線'], ['_あA漢_', '下付き文字'],
+  ['*あA漢', '箇条書き（行頭）'], ['#あA漢', '番号書き（行頭）'],
+  ['=あA漢=', '大見出し'], ['==あA漢==', '中見出し'], ['===あA漢===', '小見出し'], ['====あA漢====', '小々見出し'],
+  ['<あA漢>', 'コメントアウト（表示されない）'],
+  ['[[あA漢]]', 'ページのリンク'], ['[[あA漢|いB字]]', '表示名を区別するページのリンク'],
+  ['[https://…]', '外部サイトのリンク'], ['[[https://…|いB字]]', '表示名を区別する外部サイトのリンク'],
+  ['[あA漢|いB字]', '画像（あA漢は画像の名前かURL、いB字は説明）'],
+  ['[あA漢|\\い=B字\\]', '説明に = を入れた画像'],
+  ['[題名|あA漢=いB字]', '表（|項目=内容 を続けると行が増える）'],
+  ['[題名|あA漢=いB字||うC字||]', '表の中に、2列に分けない行を入れる'],
+  ['[[[あA漢]]]', '注釈（ページの最後の「脚注」に表示）'],
+  ['||あA漢|いB字||', '発言の引用（いB字は発言者）'],
+  ['>>[[あA漢]]', '転送（本文の1行目に書くと「あA漢」へ転送）'],
+  ['{あA漢}', 'カテゴリ（ページの一番下に表示。書いた場所には何も出ない）'],
+  ['---', '水平線'], ['\\あA漢\\', '特殊記号無効化'],
+];
+
+function validTitleError(t) {
+  if (!t) return 'ページ名を入力してください';
+  if (BAD_NAME.test(t)) return 'ページ名に [ ] | < > \\ は使えません';
+  if (URL_RE.test(t)) return 'ページ名を http:// などで始めることはできません';
+  if (t.length > 100) return 'ページ名は100文字以内にしてください';
+  return '';
+}
+
+function viewEdit(title, isNew) {
+  const exists = !isNew && !!getPage(title);
+  const initial = exists ? getText(title) : '';
+  setTitle(isNew ? '新しいページを作成' : `「${title}」を${exists ? '編集' : '作成'}中`);
+
+  main.innerHTML = (isNew ? '' : tabs(title, 'edit', exists)) + `<article class="article">
+    ${isNew
+      ? `<h1 class="title">新しいページを作成</h1>
+         <label class="field">ページ名<input id="titleInput" type="text" maxlength="100" placeholder="例：東京タワー"></label>`
+      : `<h1 class="title">「${esc(title)}」を${exists ? '編集' : '作成'}中</h1>`}
+    <div class="toolbar" id="toolbar">${TOOLS.map((t, i) => t === 'sep' ? '<span class="sep"></span>'
+      : `<button type="button" data-tool="${i}" title="${esc(t.title)}">${t.label}</button>`).join('')}</div>
+    <input type="file" id="edImgFile" accept="image/*" hidden>
+    <div class="editor-wrap" id="editorWrap">
+      <textarea id="editor" spellcheck="false" placeholder="ここに本文を書きます。改行は書いたとおりに表示されます。"></textarea>
+      <div class="preview"><div class="preview-label">プレビュー</div><div class="content" id="previewBody"></div></div>
+    </div>
+    <div class="edit-bottom">
+      <input id="summary" type="text" maxlength="200" placeholder="編集の要約（任意） 例：誤字を修正">
+      <div class="edit-actions">
+        <label class="chk"><input type="checkbox" id="prevToggle" checked> プレビュー</label>
+        <button type="button" class="btn" id="cancelBtn">キャンセル</button>
+        <button type="button" class="btn btn-primary" id="saveBtn">保存する</button>
+      </div>
+    </div>
+    <p class="hint">Ctrl+S（Macは⌘+S）でも保存できます。</p>
+    <details class="cheat"><summary>文法の早見表</summary>
+      <table><tr><th>書き方</th><th>意味</th></tr>
+      ${CHEAT.map(([a, b]) => `<tr><td><code>${esc(a)}</code></td><td>${esc(b)}</td></tr>`).join('')}</table>
+    </details>
+  </article>`;
+
+  const ed = $('#editor');
+  const pv = $('#previewBody');
+  const titleInput = $('#titleInput');
+  const curTitle = () => isNew ? normTitle(titleInput.value) : title;
+  ed.value = initial;
+
+  let timer;
+  const update = () => { pv.innerHTML = renderWiki(ed.value, { current: curTitle(), toc: true }); };
+  update();
+  ed.addEventListener('input', () => {
+    dirty = ed.value !== initial;
+    clearTimeout(timer);
+    timer = setTimeout(update, 150);
+  });
+
+  $('#toolbar').addEventListener('click', e => {
+    const b = e.target.closest('button[data-tool]');
+    if (!b) return;
+    const tool = TOOLS[+b.dataset.tool];
+    if (tool.upload) $('#edImgFile').click();
+    else applyTool(ed, tool);
+  });
+
+  // 画像を登録して [画像名|説明] を挿入
+  $('#edImgFile').addEventListener('change', async e => {
+    const f = e.target.files[0];
+    e.target.value = '';
+    if (!f) return;
+    const s = ed.selectionStart, en = ed.selectionEnd;
+    const def = f.name.replace(/\.[^.]+$/, '');
+    const name = prompt('画像の名前を決めてください（記事の中でこの名前を使います）', def);
+    if (name === null) return;
+    let n;
+    try { n = await addImage(f, name.trim() || def); }
+    catch (err) { toast(err.message); return; }
+    if (!(await save())) { delete db.images[n]; return; }
+    const text = `[${n}|説明]`;
+    replaceRange(ed, s, en, text);
+    const cs = s + n.length + 2;
+    ed.setSelectionRange(cs, cs + 2);
+    ed.dispatchEvent(new Event('input'));
+    toast(`画像「${n}」を登録しました。「説明」を書きかえてください`);
+  });
+
+  $('#prevToggle').addEventListener('change', e => $('#editorWrap').classList.toggle('no-preview', !e.target.checked));
+  $('#cancelBtn').onclick = () => { location.hash = isNew ? pageHref(MAIN) : pageHref(title); };
+
+  let saving = false;
+  const doSave = async () => {
+    if (saving) return;
+    const t = curTitle();
+    if (isNew || !exists) {
+      const err = validTitleError(t);
+      if (err) { toast(err); if (titleInput) titleInput.focus(); return; }
+      if (isNew && getPage(t)) { toast('同じ名前のページがすでにあります'); titleInput.focus(); return; }
+    }
+    if (!ed.value.trim()) { toast('本文が空です'); ed.focus(); return; }
+    if (exists && ed.value === initial) { dirty = false; toast('変更はありません'); location.hash = pageHref(t); return; }
+    saving = true;
+    const summary = $('#summary').value.trim() || (exists ? '' : '新規作成');
+    const ok = await savePage(t, ed.value, summary);
+    saving = false;
+    if (!ok) return;
+    dirty = false;
+    toast('保存しました');
+    location.hash = pageHref(t);
+  };
+  $('#saveBtn').onclick = doSave;
+  main.querySelector('.article').addEventListener('keydown', e => {
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') { e.preventDefault(); doSave(); }
+  });
+
+  (isNew ? titleInput : ed).focus();
+}
+
+// 取り消し（Ctrl+Z）が効くように、できるだけ insertText で書き換える
+function replaceRange(ed, a, b, text) {
+  ed.focus();
+  ed.setSelectionRange(a, b);
+  if (!document.execCommand('insertText', false, text)) ed.setRangeText(text, a, b, 'end');
+}
+
+function applyTool(ed, tool) {
+  const v = ed.value;
+  const s = ed.selectionStart, e = ed.selectionEnd;
+  const lineStart = s === 0 ? 0 : v.lastIndexOf('\n', s - 1) + 1;
+
+  if (tool.wrap) {
+    const sel = v.slice(s, e) || tool.sample;
+    replaceRange(ed, s, e, tool.wrap[0] + sel + tool.wrap[1]);
+    const st = s + tool.wrap[0].length;
+    ed.setSelectionRange(st, st + sel.length);
+  } else if (tool.insert) {
+    replaceRange(ed, s, e, (s === lineStart ? '' : '\n') + tool.insert + '\n');
+  } else {
+    let lineEnd = v.indexOf('\n', e > s && v[e - 1] === '\n' ? e - 1 : e);
+    if (lineEnd === -1) lineEnd = v.length;
+    const block = v.slice(lineStart, lineEnd);
+    let out;
+    if (tool.prefix) {
+      out = block.split('\n').map(l => tool.prefix + (l.replace(/^[*#]/, '') || tool.sample)).join('\n');
+    } else {
+      const c = block.replace(/\n/g, ' ').replace(/^=+|=+$/g, '').trim() || tool.sample;
+      out = tool.line + c + tool.line;
+    }
+    replaceRange(ed, lineStart, lineEnd, out);
+    ed.setSelectionRange(lineStart, lineStart + out.length);
+  }
+  ed.dispatchEvent(new Event('input'));
+}
+
+/* ---------- 履歴 ---------- */
+function viewHistory(title) {
+  setTitle(`「${title}」の履歴`);
+  const p = getPage(title);
+  if (!p) { viewPage(title); return; }
+  const last = p.revs.length - 1;
+  const rows = p.revs.map((r, i) => {
+    const d = r.text.length - (i > 0 ? p.revs[i - 1].text.length : 0);
+    return `<tr>
+      <td>${fmtDate(r.time)}${i === last ? ' <b>（現在の版）</b>' : ''}</td>
+      <td>${esc(r.summary) || '<span class="muted">（要約なし）</span>'}</td>
+      <td>${r.text.length.toLocaleString()} 文字 <span class="diff ${d > 0 ? 'plus' : d < 0 ? 'minus' : ''}">(${d > 0 ? '+' : ''}${d})</span></td>
+      <td><a href="#/rev/${enc(title)}/${i}">表示</a>${i !== last ? `<span class="edit-only"> ｜ <button class="link-btn" data-restore="${i}">この版に戻す</button></span>` : ''}</td>
+    </tr>`;
+  }).reverse().join('');
+  main.innerHTML = tabs(title, 'history', true) + `<article class="article">
+    <h1 class="title">「${esc(title)}」の履歴</h1>
+    <p class="muted">新しい順に表示しています。履歴は最大${MAX_HISTORY}版まで保存されます。</p>
+    <table class="table"><tr><th>日時</th><th>編集の要約</th><th>大きさ</th><th>操作</th></tr>${rows}</table>
+  </article>`;
+  main.querySelectorAll('[data-restore]').forEach(b => b.onclick = () => restoreRev(title, +b.dataset.restore));
+}
+
+async function restoreRev(title, i) {
+  const p = getPage(title);
+  const r = p && p.revs[i];
+  if (!r) return;
+  if (!confirm(`${fmtDate(r.time)} の版に戻しますか？`)) return;
+  if (await savePage(title, r.text, `${fmtDate(r.time)} の版に戻す`)) { toast('戻しました'); location.hash = pageHref(title); }
+}
+
+function viewRev(title, i) {
+  const p = getPage(title);
+  const r = p && p.revs[i];
+  if (!r) { viewHistory(title); return; }
+  setTitle(`「${title}」の古い版`);
+  const isLast = i === p.revs.length - 1;
+  main.innerHTML = tabs(title, 'history', true) + `<article class="article">
+    <h1 class="title">${esc(title)}</h1>
+    <div class="notice ${isLast ? '' : 'warn'}">
+      これは <b>${fmtDate(r.time)}</b> の版です${isLast ? '（現在の版）' : '。現在の版とは異なる場合があります'}。
+      ${r.summary ? `<br>要約：${esc(r.summary)}` : ''}<br>
+      <a href="${histHref(title)}">履歴に戻る</a>
+      ${isLast ? '' : '<span class="edit-only"> ｜ <button class="link-btn" id="restoreBtn">この版に戻す</button></span>'}
+    </div>
+    <div class="content">${renderWiki(r.text, { current: title, toc: true })}</div>
+  </article>`;
+  const b = $('#restoreBtn');
+  if (b) b.onclick = () => restoreRev(title, i);
+}
+
+/* ---------- ページ一覧 ---------- */
+function viewAll() {
+  setTitle('ページ一覧');
+  const titles = allTitles();
+  const reds = {};
+  titles.forEach(t => { const to = redirectTarget(t); if (to) reds[t] = to; });
+  const nRed = Object.keys(reds).length;
+  main.innerHTML = `<article class="article">
+    <h1 class="title">ページ一覧</h1>
+    <p class="muted">全 ${titles.length - nRed} ページ${nRed ? `（ほかに転送ページ ${nRed} 件）` : ''}・五十音順</p>
+    <ul class="list-cols">${titles.map(t => reds[t]
+      ? `<li><a class="redirect" href="${pageHref(t)}/noredirect">${esc(t)}</a> <span class="muted">→ ${esc(reds[t])}</span></li>`
+      : `<li><a href="${pageHref(t)}">${esc(t)}</a></li>`).join('')}</ul>
+  </article>`;
+}
+
+/* ---------- カテゴリ一覧 ---------- */
+function viewCategories() {
+  setTitle('カテゴリ一覧');
+  const count = new Map();
+  for (const t of Object.keys(db.pages)) {
+    if (t.startsWith(CAT)) { const n = normCat(t.slice(CAT.length)); if (n && !count.has(n)) count.set(n, 0); }
+  }
+  for (const t of Object.keys(db.pages)) {
+    for (const c of extractCategories(getText(t))) count.set(c, (count.get(c) || 0) + 1);
+  }
+  const names = [...count.keys()].sort(byTitle);
+  main.innerHTML = `<article class="article">
+    <h1 class="title">カテゴリ一覧</h1>
+    <p class="muted">全 ${names.length} カテゴリ（五十音順）。ページの本文に <code>{カテゴリ名}</code> と書くと、そのカテゴリに入ります。</p>
+    ${names.length
+      ? `<ul class="list-cols">${names.map(n => `<li><a href="${pageHref(CAT + n)}">${esc(n)}</a> <span class="muted">(${count.get(n)})</span></li>`).join('')}</ul>`
+      : '<p>まだカテゴリはありません。</p>'}
+  </article>`;
+}
+
+/* ---------- 最近の更新 ---------- */
+function viewRecent() {
+  setTitle('最近の更新');
+  const items = [];
+  for (const [t, p] of Object.entries(db.pages)) {
+    p.revs.forEach((r, i) => items.push({
+      t, r,
+      isNew: i === 0 && r.summary === '新規作成',
+      d: r.text.length - (i > 0 ? p.revs[i - 1].text.length : 0),
+    }));
+  }
+  items.sort((a, b) => b.r.time - a.r.time);
+  let html = '', day = '';
+  for (const it of items.slice(0, 100)) {
+    const dd = fmtDay(it.r.time);
+    if (dd !== day) { html += `${day ? '</ul>' : ''}<h2 class="day">${dd}</h2><ul class="recent-list">`; day = dd; }
+    html += `<li>${fmtTime(it.r.time)}　${it.isNew ? '<span class="tag-new">新</span>' : ''}<a href="${pageHref(it.t)}">${esc(it.t)}</a>
+      <span class="muted">（<a href="${histHref(it.t)}">履歴</a>）</span>
+      <span class="diff ${it.d > 0 ? 'plus' : it.d < 0 ? 'minus' : ''}">(${it.d > 0 ? '+' : ''}${it.d})</span>
+      ${it.r.summary ? `<span class="muted">… ${esc(it.r.summary)}</span>` : ''}</li>`;
+  }
+  if (day) html += '</ul>';
+  main.innerHTML = `<article class="article"><h1 class="title">最近の更新</h1>
+    <p class="muted">最新100件の編集を表示しています。</p>${html || '<p>まだ編集はありません。</p>'}</article>`;
+}
+
+/* ---------- 検索 ---------- */
+function viewSearch(q) {
+  q = q.trim();
+  setTitle(`「${q}」の検索結果`);
+  searchInput.value = q;
+  const terms = q.toLowerCase().split(/\s+/).filter(Boolean);
+  const results = [];
+  if (terms.length) {
+    for (const t of Object.keys(db.pages)) {
+      const plain = plainText(getText(t));
+      const lt = t.toLowerCase(), lp = plain.toLowerCase();
+      if (!terms.every(w => lt.includes(w) || lp.includes(w))) continue;
+      let score = 0;
+      for (const w of terms) {
+        if (lt === w) score += 1000;
+        if (lt.includes(w)) score += 100;
+        score += Math.min(lp.split(w).length - 1, 50);
+      }
+      results.push({ t, plain, score, size: getText(t).length, time: updatedAt(db.pages[t]) });
+    }
+  }
+  results.sort((a, b) => b.score - a.score || byTitle(a.t, b.t));
+  const markRe = terms.length ? new RegExp('(' + terms.map(w => esc(w).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|') + ')', 'gi') : null;
+  const hl = s => markRe ? esc(s).replace(markRe, '<mark>$1</mark>') : esc(s);
+  const snippet = plain => {
+    const flat = plain.replace(/\s+/g, ' ').trim();
+    const lower = flat.toLowerCase();
+    let idx = Math.min(...terms.map(w => { const k = lower.indexOf(w); return k < 0 ? Infinity : k; }));
+    if (!isFinite(idx)) idx = 0;
+    const st = Math.max(0, idx - 40);
+    return (st > 0 ? '…' : '') + flat.slice(st, st + 130) + (st + 130 < flat.length ? '…' : '');
+  };
+  const qt = normTitle(q);
+  const createLink = qt && !getPage(qt) && !validTitleError(qt)
+    ? `<p class="edit-only">「<a class="new" href="${editHref(qt)}">${esc(qt)}</a>」というページを作成できます。</p>` : '';
+  main.innerHTML = `<article class="article">
+    <h1 class="title">検索結果</h1>
+    ${createLink}
+    <p class="muted">「${esc(q)}」の検索結果：${results.length} 件</p>
+    <ul class="results">${results.map(r => `<li>
+      <div class="rt"><a href="${pageHref(r.t)}">${hl(r.t)}</a></div>
+      <div class="snip">${hl(snippet(r.plain))}</div>
+      <div class="meta">${r.size.toLocaleString()} 文字 - ${fmtDate(r.time)}</div>
+    </li>`).join('')}</ul>
+    ${results.length ? '' : '<p>一致するページは見つかりませんでした。</p>'}
+  </article>`;
+}
+
+function goRandom() {
+  const titles = Object.keys(db.pages).filter(t => !redirectTarget(t)); // 転送ページは除く
+  if (!titles.length) { location.replace('#/new'); return; }
+  location.replace(pageHref(titles[Math.floor(Math.random() * titles.length)]));
+}
+
+/* ---------- 画像の一覧 ---------- */
+function imageUsage() {
+  const map = {};
+  for (const t of Object.keys(db.pages)) {
+    const re = /(?<!\[)\[([^\[\]\n|]+)\|([^\[\]\n]*)\](?!\])/g;
+    // 特殊記号無効化 \…\ とコメント <…> の中は数えない（説明の \=\ などは残す）
+    const text = getText(t).replace(/\\([\s\S]*?)\\/g, (m, c) => /[\[\]]/.test(c) ? '' : m)
+      .replace(/>-([^\n]+?)-<|<[\s\S]*?>/g, (m, c) => c !== undefined ? c : '');
+    let m;
+    while ((m = re.exec(text))) {
+      if (m[2].replace(/\\[^\\]*\\/g, '').includes('=')) continue; // 表は除く
+      (map[normImgName(m[1])] ||= new Set()).add(t);
+    }
+  }
+  return map;
+}
+
+// 記事の中の [古い名前|説明] を [新しい名前|説明] に書きかえる（表・\…\・<…> の中は変えない）
+function renameImageRefs(text, from, to) {
+  const prot = [];
+  const pre = /\\[\s\S]*?\\|>-[^\n]+?-<|<[\s\S]*?>/g; // 取り消し線は読み飛ばすだけ（守る範囲にはしない）
+  let m;
+  while ((m = pre.exec(text))) if (!m[0].startsWith('>-')) prot.push([m.index, m.index + m[0].length]);
+  const inProt = i => prot.some(([a, b]) => i >= a && i < b);
+
+  let out = '', last = 0, count = 0;
+  const re = /(?<!\[)\[([^\[\]\n|]+)\|/g;
+  while ((m = re.exec(text))) {
+    if (inProt(m.index) || normImgName(m[1]) !== from) continue;
+    // 対応する ] を探す
+    let depth = 1, j = m.index + m[0].length;
+    for (; j < text.length && depth > 0 && text[j] !== '\n'; j++) {
+      if (text[j] === '[') depth++;
+      else if (text[j] === ']') depth--;
+    }
+    if (depth > 0) continue;
+    // 説明の部分に = があれば表なので変えない
+    let cap = text.slice(m.index + m[0].length, j - 1).replace(/\\[^\\]*\\/g, '');
+    while (/\[[^\[\]]*\]/.test(cap)) cap = cap.replace(/\[[^\[\]]*\]/g, '');
+    if (cap.includes('=')) continue;
+    out += text.slice(last, m.index) + '[' + to + '|';
+    last = m.index + m[0].length;
+    count++;
+  }
+  return { text: out + text.slice(last), count };
+}
+
+async function renameImage(from, to) {
+  const now = Date.now();
+  const changed = []; // [ページ名, 履歴から押し出された版]
+  for (const t of Object.keys(db.pages)) {
+    const r = renameImageRefs(getText(t), from, to);
+    if (!r.count) continue;
+    const p = db.pages[t];
+    p.revs.push({ text: r.text, time: now, summary: `画像「${from}」の名前を「${to}」に変更` });
+    changed.push([t, p.revs.length > MAX_HISTORY ? p.revs.splice(0, p.revs.length - MAX_HISTORY) : []]);
+  }
+  db.images[to] = db.images[from];
+  delete db.images[from];
+  if (await save()) {
+    toast(changed.length ? `名前を変更し、${changed.length} ページの記事も書きかえました` : '名前を変更しました');
+    return true;
+  }
+  // 失敗したら元に戻す
+  for (const [t, removed] of changed) { const p = db.pages[t]; p.revs.pop(); p.revs.unshift(...removed); }
+  db.images[from] = db.images[to];
+  delete db.images[to];
+  return false;
+}
+
+function viewImages() {
+  setTitle('画像の一覧');
+  const names = Object.keys(db.images).sort(byTitle);
+  const usage = imageUsage();
+  main.innerHTML = `<article class="article">
+    <h1 class="title">画像の一覧</h1>
+    <p>記事の中で <code>[画像名|説明]</code> と書くと、その画像を表示できます。説明は画像の下に表示されます。</p>
+    <p class="edit-only"><button class="btn btn-primary" id="imgAdd">画像を追加…</button>
+       <span class="muted">（複数選べます。大きい画像は自動で縮小されます）</span></p>
+    <input type="file" id="imgFiles" accept="image/*" multiple hidden>
+    <div class="img-grid">${names.map(n => {
+      const used = usage[n] ? [...usage[n]].sort(byTitle) : [];
+      const im = db.images[n];
+      const kb = Math.round((im.data ? im.data.length * 0.75 : im.size || 0) / 1024);
+      return `<div class="img-card">
+        <img class="zoom" src="${esc(imageSrc(n))}" alt="${esc(n)}" loading="lazy">
+        <div class="img-name">${esc(n)}</div>
+        <code>[${esc(n)}|説明]</code>
+        <div class="muted">${kb.toLocaleString()} KB ・ ${used.length ? '使用：' + used.map(t => `<a href="${pageHref(t)}">${esc(t)}</a>`).join('、') : '未使用'}</div>
+        <span class="edit-only"><button class="link-btn" data-ren-img="${esc(n)}">名前を変更</button> ｜ <button class="link-btn danger" data-del-img="${esc(n)}">削除</button></span>
+      </div>`;
+    }).join('')}</div>
+    ${names.length ? '' : '<p class="muted">まだ画像はありません。</p>'}
+  </article>`;
+
+  $('#imgAdd').onclick = () => $('#imgFiles').click();
+  $('#imgFiles').onchange = async e => {
+    const files = [...e.target.files];
+    e.target.value = '';
+    const added = [];
+    for (const f of files) {
+      try { added.push(await addImage(f, f.name.replace(/\.[^.]+$/, ''))); }
+      catch (err) { toast(`${f.name}：${err.message}`); }
+    }
+    if (!added.length) return;
+    if (!(await save())) { added.forEach(n => delete db.images[n]); return; }
+    toast(`${added.length} 枚の画像を追加しました`);
+    viewImages();
+  };
+  main.querySelectorAll('[data-ren-img]').forEach(b => b.onclick = async () => {
+    const n = b.dataset.renImg;
+    const input = prompt(`画像「${n}」の新しい名前を入力してください`, n);
+    if (input === null) return;
+    const to = normImgName(input);
+    if (!to) { toast('名前を入力してください'); return; }
+    if (to === n) return;
+    if (/^https?:\/\//i.test(to)) { toast('画像の名前を http:// などで始めることはできません'); return; }
+    if (getImage(to)) { toast('同じ名前の画像がすでにあります'); return; }
+    if (BAD_NAME.test(input)) toast('[ ] | < > \\ は使えないため取りのぞきました');
+    if (await renameImage(n, to)) viewImages();
+  });
+  main.querySelectorAll('[data-del-img]').forEach(b => b.onclick = async () => {
+    const n = b.dataset.delImg;
+    const used = usage[n] ? usage[n].size : 0;
+    if (!confirm(`画像「${n}」を削除しますか？${used ? `\n${used} ページで使われています。` : ''}`)) return;
+    const backup = db.images[n];
+    delete db.images[n];
+    if (!(await save())) { db.images[n] = backup; return; }
+    toast('削除しました');
+    viewImages();
+  });
+}
+
+/* ---------- 設定（名前・ロゴ） ---------- */
+const firstChar = s => [...(s || '言')][0];
+
+function applySettings() {
+  const s = db.settings;
+  $('#siteName').textContent = s.name;
+  $('#siteTag').textContent = s.tagline;
+  const mark = $('#logoMark');
+  if (s.logo) { mark.className = 'logo-img'; mark.innerHTML = `<img src="${esc(s.logo)}" alt="${esc(s.name)}">`; }
+  else { mark.className = 'logo-mark'; mark.textContent = firstChar(s.name); }
+  searchInput.placeholder = `${s.name}内を検索`;
+  let link = document.querySelector('link[rel="icon"]');
+  if (!link) { link = document.createElement('link'); link.rel = 'icon'; document.head.appendChild(link); }
+  link.href = s.logo || 'data:image/svg+xml,' + enc(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><circle cx="32" cy="32" r="29" fill="#f4f5f7" stroke="#202122" stroke-width="4"/><text x="32" y="44" font-size="32" font-weight="bold" text-anchor="middle" font-family="sans-serif">${esc(firstChar(s.name))}</text></svg>`);
+}
+
+function viewSettings() {
+  setTitle('設定');
+  const s = db.settings;
+  let logo = s.logo;
+  main.innerHTML = `<article class="article">
+    <h1 class="title">設定</h1>
+    <div class="settings">
+      <label class="field">ウィキの名前<input id="setName" type="text" maxlength="40" value="${esc(s.name)}"></label>
+      <label class="field">キャッチフレーズ（名前の下に出る小さい文字。空欄でもかまいません）<input id="setTag" type="text" maxlength="60" value="${esc(s.tagline)}"></label>
+      <div class="field">ロゴ画像
+        <div class="logo-edit">
+          <div class="logo-preview" id="logoPreview"></div>
+          <div>
+            <button type="button" class="btn" id="logoPick">画像を選ぶ…</button>
+            <button type="button" class="btn" id="logoReset">元に戻す</button>
+            <p class="muted">正方形に近い画像がおすすめです。ロゴ画像がないときは、名前の1文字目が表示されます。</p>
+          </div>
+        </div>
+        <input type="file" id="logoFile" accept="image/*" hidden>
+      </div>
+      <p><button type="button" class="btn btn-primary" id="setSave">保存する</button></p>
+    </div>
+  </article>`;
+  const preview = () => {
+    $('#logoPreview').innerHTML = logo
+      ? `<img src="${esc(logo)}" alt="">`
+      : `<span class="logo-mark big">${esc(firstChar($('#setName').value.trim()))}</span>`;
+  };
+  preview();
+  $('#setName').oninput = preview;
+  $('#logoPick').onclick = () => $('#logoFile').click();
+  $('#logoFile').onchange = async e => {
+    const f = e.target.files[0];
+    e.target.value = '';
+    if (!f) return;
+    try { logo = await processImage(f, 256); preview(); }
+    catch (err) { toast(err.message); }
+  };
+  $('#logoReset').onclick = () => { logo = ''; preview(); };
+  $('#setSave').onclick = async () => {
+    const name = $('#setName').value.trim();
+    if (!name) { toast('ウィキの名前を入力してください'); return; }
+    const old = db.settings;
+    db.settings = { ...old, name, tagline: $('#setTag').value.trim(), logo };
+    if (!(await save())) { db.settings = old; return; }
+    applySettings();
+    setTitle('設定');
+    toast('設定を保存しました');
+  };
+}
+
+/* ---------- GitHubで公開・保存 ---------- */
+function viewGithub() {
+  setTitle('GitHubで公開・保存');
+  if (!GH) {
+    main.innerHTML = `<article class="article">
+      <h1 class="title">GitHubで公開・保存</h1>
+      <p>このウィキを <b>GitHub Pages</b>（無料）で公開すると、編集した内容が自動でGitHubに保存されます。
+        ほかの人はURLを開くだけで最新の記事を読めます。HTMLファイルを保存しなおす必要はありません。</p>
+      <div class="gh-box"><b>公開のしかた</b>
+        <ol>
+          <li><a href="https://github.com/signup" target="_blank" rel="noopener">GitHub</a> のアカウントを作る</li>
+          <li>新しいリポジトリを作る（公開範囲は <b>Public</b>。名前は例えば <code>wiki</code>）</li>
+          <li>リポジトリに、この <code>index.html</code> をアップロードする</li>
+          <li>リポジトリの <b>Settings → Pages</b> で、Branch を <b>main</b> にして Save</li>
+          <li>数分後に <code>https://ユーザー名.github.io/リポジトリ名/</code> を開き、そこでこのページ（左のメニューの「GitHubで公開・保存」）から連携する</li>
+        </ol>
+      </div>
+      <p>今このブラウザにある記事を移すときは、ここで「書き出し（JSON）」をして、公開したほうのウィキで「読み込み（JSON）」をしてください。</p>
+    </article>`;
+    return;
+  }
+  const repoLink = `<a href="https://github.com/${esc(GH.owner)}/${esc(enc(GH.repo))}" target="_blank" rel="noopener">${esc(GH.full)}</a>`;
+  if (gh.token) {
+    main.innerHTML = `<article class="article">
+      <h1 class="title">GitHubで公開・保存</h1>
+      <p class="fs-ok">✓ リポジトリ ${repoLink} に連携しています。</p>
+      <p>記事を保存すると、自動でGitHubにも保存されます。ほかの人は、このページのURLを開けばすぐに最新の記事を読めます。</p>
+      <p>このブラウザでは編集できる状態です。ほかの人には編集のボタンは表示されません。</p>
+      <p style="margin-top:20px"><button type="button" class="btn" id="ghOff">このブラウザでの連携を解除</button></p>
+      <p class="muted">解除しても、GitHub上の記事は消えません。また編集するときは、トークンを貼りなおしてください。</p>
+    </article>`;
+    $('#ghOff').onclick = () => {
+      const warn = gh.pending ? '\nまだGitHubに保存していない変更があります。解除するとその変更は送られません。' : '';
+      if (!confirm('このブラウザでのGitHub連携を解除しますか？' + warn)) return;
+      ghDisconnect();
+      toast('連携を解除しました');
+      viewGithub();
+    };
+    return;
+  }
+  main.innerHTML = `<article class="article">
+    <h1 class="title">GitHubで公開・保存</h1>
+    <p>このウィキはリポジトリ ${repoLink} から公開されています。</p>
+    <p>編集するには、リポジトリの持ち主が作った<b>トークン</b>（合い鍵のようなもの）を、このブラウザに一度だけ登録します。
+      トークンはこのブラウザの中だけに保存され、ほかの人には見えません。</p>
+    <div class="gh-box"><b>トークンの作り方</b>
+      <ol>
+        <li><a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener">トークン作成ページ</a>を開く（GitHubにログインした状態で）</li>
+        <li><b>Token name</b> に好きな名前（例：<code>wiki</code>）を入れ、<b>Expiration</b>（有効期限）を選ぶ</li>
+        <li><b>Repository access</b> で <b>Only select repositories</b> を選び、<code>${esc(GH.full)}</code> を選ぶ</li>
+        <li><b>Permissions</b> の <b>Contents</b> を <b>Read and write</b> にする</li>
+        <li>いちばん下の <b>Generate token</b> を押し、表示された <code>github_pat_…</code> をコピーする</li>
+      </ol>
+    </div>
+    <label class="field">トークン
+      <span class="gh-token"><input id="ghToken" type="password" autocomplete="off" placeholder="github_pat_…"><button type="button" class="btn btn-primary" id="ghGo">連携する</button></span>
+    </label>
+    <p class="muted">トークンはほかの人に教えないでください。有効期限が切れたら、作りなおして貼りなおします。</p>
+  </article>`;
+  const go = async () => {
+    const token = $('#ghToken').value.trim();
+    if (!token) { toast('トークンを貼りつけてください'); return; }
+    const btn = $('#ghGo');
+    btn.disabled = true;
+    btn.textContent = '確認中…';
+    try {
+      await ghConnect(token);
+      toast('連携しました。これで編集できます');
+      if (location.hash === '#/github') viewGithub();
+    } catch (e) {
+      console.error(e);
+      toast('連携できませんでした：' + e.message);
+      btn.disabled = false;
+      btn.textContent = '連携する';
+    }
+  };
+  $('#ghGo').onclick = go;
+  $('#ghToken').addEventListener('keydown', e => { if (e.key === 'Enter') go(); });
+}
+
+/* =========================================================
+   ヘッダー検索・候補表示
+   ========================================================= */
+const suggest = $('#suggest');
+let sugIndex = -1;
+
+function hideSuggest() { suggest.hidden = true; sugIndex = -1; }
+function showSuggest() {
+  const q = searchInput.value.trim().toLowerCase();
+  if (!q || !db) { hideSuggest(); return; }
+  const list = allTitles().filter(t => t.toLowerCase().includes(q))
+    .sort((a, b) => (b.toLowerCase().startsWith(q) - a.toLowerCase().startsWith(q)) || byTitle(a, b))
+    .slice(0, 8);
+  if (!list.length) { hideSuggest(); return; }
+  sugIndex = -1;
+  suggest.innerHTML = list.map(t => `<li data-t="${esc(t)}">${esc(t)}</li>`).join('');
+  suggest.hidden = false;
+}
+searchInput.addEventListener('input', showSuggest);
+searchInput.addEventListener('blur', () => setTimeout(hideSuggest, 150));
+searchInput.addEventListener('keydown', e => {
+  const items = [...suggest.querySelectorAll('li')];
+  if (suggest.hidden || !items.length) return;
+  if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+    e.preventDefault();
+    const n = items.length; // -1（未選択）〜 n-1 を循環
+    if (e.key === 'ArrowDown') sugIndex = sugIndex + 1 >= n ? -1 : sugIndex + 1;
+    else sugIndex = sugIndex - 1 < -1 ? n - 1 : sugIndex - 1;
+    items.forEach((li, i) => li.classList.toggle('on', i === sugIndex));
+  } else if (e.key === 'Escape') hideSuggest();
+});
+suggest.addEventListener('mousedown', e => {
+  const li = e.target.closest('li');
+  if (!li) return;
+  e.preventDefault();
+  searchInput.value = '';
+  hideSuggest();
+  location.hash = pageHref(li.dataset.t);
+});
+$('#searchForm').addEventListener('submit', e => {
+  e.preventDefault();
+  if (!db) return;
+  const on = suggest.hidden ? null : suggest.querySelector('li.on');
+  const q = on ? on.dataset.t : searchInput.value.trim();
+  if (!q) return;
+  hideSuggest();
+  searchInput.blur();
+  const t = normTitle(q);
+  if (getPage(t)) { searchInput.value = ''; location.hash = pageHref(t); }
+  else location.hash = '#/search/' + enc(q);
+});
+
+/* =========================================================
+   その他の操作
+   ========================================================= */
+function openLightbox(src, cap) {
+  $('#lbImg').src = src;
+  $('#lbCap').textContent = cap || '';
+  $('#lightbox').hidden = false;
+}
+function closeLightbox() { $('#lightbox').hidden = true; }
+$('#lightbox').onclick = closeLightbox;
+document.addEventListener('keydown', e => { if (e.key === 'Escape') { closeLightbox(); closeNoteSheet(); } });
+
+// 注釈のポップアップ
+let sheetRef = null;
+function openNoteSheet(refEl, n) {
+  const li = document.getElementById('note-' + n);
+  if (!li) return;
+  const c = li.cloneNode(true);
+  c.querySelectorAll('.note-back').forEach(x => x.remove());
+  c.querySelectorAll('[id]').forEach(x => x.removeAttribute('id')); // id が重ならないように
+  $('#noteSheetTitle').textContent = `注釈 ${n}`;
+  $('#noteSheetBody').innerHTML = c.innerHTML.trim();
+  $('#noteSheetJump').dataset.sec = 'note-' + n;
+  if (sheetRef) sheetRef.classList.remove('active');
+  sheetRef = refEl;
+  refEl.classList.add('active');
+  $('#noteSheet').classList.add('open');
+}
+function closeNoteSheet() {
+  $('#noteSheet').classList.remove('open');
+  if (sheetRef) { sheetRef.classList.remove('active'); sheetRef = null; }
+}
+
+document.addEventListener('click', e => {
+  // 注釈の番号 → 下から中身を表示
+  const ref = e.target.closest('sup.ref a[data-sec]');
+  if (ref) {
+    e.preventDefault();
+    openNoteSheet(ref.closest('sup.ref'), ref.dataset.sec.replace('note-', ''));
+    return;
+  }
+  if (e.target.closest('#noteSheetClose')) { closeNoteSheet(); return; }
+  // パネルの外をタップしたら閉じる
+  if ($('#noteSheet').classList.contains('open') && !e.target.closest('.note-sheet-inner')) closeNoteSheet();
+
+  // 目次・脚注へ移動
+  const a = e.target.closest('a[data-sec]');
+  if (a) {
+    e.preventDefault();
+    if (a.closest('.note-sheet')) closeNoteSheet();
+    const el = document.getElementById(a.dataset.sec);
+    if (el) {
+      el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      const t = el.closest('li') || el; // 移動先を一瞬目立たせる
+      t.classList.add('flash');
+      setTimeout(() => t.classList.remove('flash'), 1200);
+    }
+    return;
+  }
+  const tg = e.target.closest('.toc-toggle');
+  if (tg) {
+    const toc = tg.closest('.toc');
+    toc.classList.toggle('collapsed');
+    tg.textContent = toc.classList.contains('collapsed') ? '[表示]' : '[非表示]';
+    return;
+  }
+  // 画像の拡大
+  const img = e.target.closest('.thumb img, img.zoom');
+  if (img) {
+    const cap = img.closest('figure') && img.closest('figure').querySelector('figcaption');
+    openLightbox(img.src, cap ? cap.textContent : img.alt);
+    return;
+  }
+  // メニューの操作
+  const act = e.target.closest('[data-act]');
+  if (act && db) {
+    e.preventDefault();
+    const k = act.dataset.act;
+    if (k === 'choose') chooseFile();
+    else if (k === 'sync') syncFile();
+    else if (k === 'ghpush') { gh.error = ''; ghPush(); }
+    else if (k === 'download') downloadHtml();
+    else if (k === 'export') exportJson();
+    else if (k === 'import') $('#importFile').click();
+  }
+});
+
+// スマホ用メニュー
+function closeSidebar() { $('#sidebar').classList.remove('open'); $('#overlay').classList.remove('open'); }
+$('#menuBtn').onclick = () => { $('#sidebar').classList.toggle('open'); $('#overlay').classList.toggle('open'); };
+$('#overlay').onclick = closeSidebar;
+
+// data-page のリンク先を設定
+document.querySelectorAll('[data-page]').forEach(a => { a.href = pageHref(a.dataset.page); });
+
+// JSONの書き出し・読み込み
+function exportJson() {
+  const d = new Date();
+  const blob = new Blob([JSON.stringify(db, null, 2)], { type: 'application/json' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = `wiki-${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}.json`;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  toast('書き出しました');
+}
+$('#importFile').onchange = async e => {
+  const f = e.target.files[0];
+  e.target.value = '';
+  if (!f) return;
+  try {
+    const d = JSON.parse(await f.text());
+    if (!isValidDb(d)) throw new Error('形式が違います');
+    if (!confirm(`${Object.keys(d.pages).length} ページを読み込みます。\n今あるデータはすべて置き換わります。よろしいですか？`)) return;
+    const old = db;
+    db = normalize(d);
+    db.id = old.id;
+    if (!(await save())) { db = old; return; }
+    applySettings();
+    toast('読み込みました');
+    route();
+  } catch (err) {
+    toast('読み込みに失敗しました：' + err.message);
+  }
+};
+
+/* =========================================================
+   最初から入っているページ
+   ========================================================= */
+function seed() {
+  const now = Date.now();
+  const pages = {};
+  const add = (title, text, ago) => {
+    const time = now - ago * 60000;
+    pages[title] = { created: time, revs: [{ text, time, summary: '新規作成' }] };
+  };
+
+  add(MAIN, String.raw`=ようこそ！=
+ここは、だれでも自由に記事を書いたり直したりできる'ウェブ百科事典'です。
+
+==はじめての方へ==
+*書き方は[[ヘルプ:文法|文法のヘルプ]]にまとめてあります
+*新しい記事は、左のメニューの「新しいページを作成」から作れます
+*まだない記事へのリンクは[[まだない記事|赤色]]で表示されます。クリックするとその記事を作成できます
+*ウィキの名前やロゴは、左のメニューの「設定」から変えられます
+
+==ほかの人に見せるには==
+左のメニューの「HTMLファイルに保存」を使うと、記事や画像がこのHTMLファイルの中に書き込まれます。
+そのHTMLファイルを渡せば、ほかの人も同じ記事を読むことができます。`, 5);
+
+  add(HELP, String.raw`この百科事典の書き方の一覧です。
+左が'入力のしかた'、→の右が'表示'です。
+改行は、入力したとおりにそのまま表示されます。
+
+=文字の飾り=
+*\'あA漢'\ → 'あA漢'（太字）
+*\/あA漢/\ → /あA漢/（斜体）
+*\|あA漢|\ → |あA漢|（細字）
+*\>-あA漢-<\ → >-あA漢-<（取り消し線）
+*\_-あA漢-_\ → _-あA漢-_（下線）
+*\_あA漢_\ → あA漢_あA漢_（下付き文字） 例：\H_2_O\ → H_2_O
+*\'/あA漢/'\ → '/あA漢/'（組み合わせることもできます）
+
+=見出し=
+*\=あA漢=\ → 大見出し
+*\==あA漢==\ → 中見出し
+*\===あA漢===\ → 小見出し
+*\====あA漢====\ → 小々見出し
+見出しが3つ以上あるページには、目次が自動で表示されます。
+
+=箇条書き=
+*\*あA漢\ → 箇条書き（行の先頭に書きます）
+*\#あA漢\ → 番号書き（行の先頭に書きます）
+例：
+*りんご
+*みかん
+#いちばんめ
+#にばんめ
+
+=リンク=
+==ページのリンク==
+*\[[あA漢]]\ → [[あA漢]]（まだないページへのリンクは赤色になります）
+*\[[メインページ|最初のページ]]\ → [[メインページ|最初のページ]]（表示名を区別するページのリンク）
+
+==外部サイトのリンク==
+*\[https://example.com]\ → [https://example.com]
+*\[[https://example.com|サンプルサイト]]\ → [[https://example.com|サンプルサイト]]（表示名を区別する外部サイトのリンク）
+\[[ ]]\ の中身が \http://\ か \https://\ で始まるときは、外部サイトのリンクになります。
+
+=画像=
+*\[あA漢|いB字]\ → 「あA漢」という名前の画像を表示し、その下に説明「いB字」を表示します
+*\[https://example.com/photo.jpg|いB字]\ → インターネット上の画像を表示します
+画像は、編集画面の「🖼 画像」ボタンか、左のメニューの「画像の一覧」から登録できます。
+画像をクリックすると大きく表示されます。
+画像の説明に = を入れたいときは、\[あA漢|\\\い=B字\\\]\ のように \\ で囲んでください（そうしないと表になります）。
+
+=表=
+*\[題名|あA漢=いB字]\ → 「題名」という表を作り、「あA漢」と「いB字」を1行に並べます
+*\|\ で区切って続けると行を増やせます：\[題名|あA漢=いB字|うC字=えD字]\
+*\||\ と \||\ で囲んだ部分は、2列に分けずに1行まるごと使います（画像を入れるときなどに便利です）
+例：\[日本国||[日本国旗|日本の国旗]||国名=日本|人口=約1億2000万人|所属団体=G7、国際連合]\
+[日本国||ここに画像などを入れられます||国名=日本|人口=約1億2000万人|所属団体=G7、国際連合]
+表はページの右側に表示されます。
+
+=注釈=
+*\[[[あA漢]]]\ → 書いた場所に番号がつき[[[これが注釈の例です。ページのいちばん下に表示されます。]]]、中身はページの最後の「脚注」にまとめて表示されます
+番号をタップ（クリック）すると、画面の下から注釈の中身が出てきます。外側をタップすると閉じます。
+脚注の ↑ をタップすると、本文の元の場所へ移動します。
+
+=発言の引用=
+*\||あA漢|いB字||\ → 「いB字」の発言として「あA漢」を表示します
+例：
+||今日はとてもいい天気ですね。|山田さん||
+発言者を書かない \||あA漢||\ も使えます。
+
+=転送（リダイレクト）=
+*\>>[[あA漢]]\ → このページを開くと、自動で「あA漢」のページに転送されます（本文の1行目に書きます）
+転送先のページの上には「（○○ から転送）」と表示され、そこから転送ページそのものを見たり直したりできます。
+ページの名前を変更すると、古い名前は新しい名前への転送ページとして残ります。
+
+=カテゴリ=
+*\{あA漢}\ → このページを「あA漢」カテゴリに入れます（本文のどこに書いてもよく、書いた場所には何も表示されません）
+カテゴリはページのいちばん下に表示されます。カテゴリ名をクリックすると、そのカテゴリに入っているページの一覧が見られます。
+カテゴリのページ（「カテゴリ:あA漢」という名前のページ）には説明を書くことができ、そこに \{いB字}\ と書くと「いB字」カテゴリの下位カテゴリになります。
+すべてのカテゴリは、左のメニューの「カテゴリ一覧」から見られます。
+{ヘルプ}
+
+=その他=
+*\---\ → 水平線（1行にそれだけを書きます）
+*\<あA漢>\ → <あA漢>（← コメントアウト。ここに書いた文字は表示されません）
+*\\あA漢\\ → \'あA漢'\（特殊記号無効化。\\ で囲んだ部分は、記号がそのまま表示されます）
+*\\\\ → \\（\\ そのものを表示したいときは2つ続けて書きます）
+
+---
+==ページ名・画像名について==
+ページ名と画像名には \[ ] | < >\ と \\ は使えません。
+ページの名前は、ページのいちばん下の「名前を変更」から変えられます。
+画像の名前は「画像の一覧」から変えられます。その画像を使っている記事の書き方も自動で新しい名前に直ります。`, 4);
+
+  return { version: 8, id: newId(), savedAt: 0, settings: { name: DEFAULT_NAME, tagline: DEFAULT_TAGLINE, logo: '' }, images: {}, pages };
+}
+
+/* ---------- 起動 ---------- */
+(async () => {
+  try {
+    await init();
+  } catch (e) {
+    console.error(e);
+    db = normalize(seed());
+    toast('データの読み込みに失敗しました');
+  }
+  applySettings();
+  applyMode();
+  route();
+})();
+</script>
+</body>
+</html>
