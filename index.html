@@ -220,6 +220,14 @@ body.readonly .edit-only { display: none !important; }
 .content .sec-hidden { display: none !important; }
 .sec-edit { font-size: 13px; font-weight: normal; margin-left: 12px; color: var(--muted); white-space: nowrap; vertical-align: middle; }
 .content .fc a { color: inherit; }
+/* [[[[ボックス]]]] */
+.content .wbox {
+  background: #f4f5f7; padding: 10px 16px; margin: .4em 0;
+  border-radius: 3px; overflow: hidden; white-space: normal;
+  -webkit-print-color-adjust: exact; print-color-adjust: exact;
+}
+.content .wbox .box-h { margin: .3em 0 .2em; border: 0; }
+.content .wbox > :first-child { margin-top: 0; }
 /* 多重の箇条書き */
 .content li > ul, .content li > ol { margin: .1em 0 .1em 1.5em; }
 .content li.nb { list-style: none; }
@@ -643,11 +651,11 @@ function isValidDb(d) {
 }
 function normalize(d) {
   // 手を付けていないヘルプページは、新しい文法の説明に入れかえる
-  if ((d.version || 1) < 11) {
+  if ((d.version || 1) < 12) {
     const h = d.pages[HELP];
     if (h && h.revs.length === 1) h.revs[0].text = seed().pages[HELP].revs[0].text;
   }
-  d.version = 11;
+  d.version = 12;
   if (!d.id) d.id = newId();
   d.settings = Object.assign({ name: DEFAULT_NAME, tagline: DEFAULT_TAGLINE, logo: '' }, d.settings || {});
   if (!d.images || typeof d.images !== 'object') d.images = {};
@@ -1273,12 +1281,40 @@ function renderWiki(src, ctx = {}) {
     if (!cats.includes(n)) cats.push(n);
     return CM; // カテゴリだけの行は行ごと消える
   });
-  // 4. 何行にもわたる表 [題名|…] は、改行を印に置きかえて1行にまとめる
-  text = joinTableLines(text);
-
-  const out = [];
   const headings = [];
   let firstHeading = -1;
+  const boxToks = new Set();
+
+  // [[[[ボックス]]]]  [[[[ボックス|#背景色]]]] → 中身を先に処理して1つの部品にする
+  const extractBoxes = txt => {
+    if (!txt.includes('[[[[')) return txt;
+    let res = '', last = 0;
+    for (let i = txt.indexOf('[[[['); i >= 0; i = txt.indexOf('[[[[', i)) {
+      let d = 0, j = i;
+      for (; j < txt.length; j++) {
+        if (txt[j] === '[') d++;
+        else if (txt[j] === ']' && --d === 0) break;
+      }
+      if (j >= txt.length || txt.slice(j - 3, j + 1) !== ']]]]') { i += 4; continue; }
+      let inner = txt.slice(i + 4, j - 3);
+      let style = '';
+      const cm = inner.match(BOX_COLOR_RE);
+      if (cm && bracketDepth(inner, cm.index) === 0) { style = ` style="background:${cm[1]}"`; inner = inner.slice(0, cm.index); }
+      inner = inner.replace(/^[ \t]*\n/, '').replace(/\n[ \t]*$/, '');
+      const t = tok(`<div class="wbox"${style}>${renderLines(inner, true).join('')}</div>`);
+      boxToks.add(t);
+      // ボックスは1行を使う（前後に文字があれば行を分ける）
+      res += txt.slice(last, i) + (i > 0 && txt[i - 1] !== '\n' ? '\n' : '') + t + (j + 1 < txt.length && txt[j + 1] !== '\n' ? '\n' : '');
+      last = i = j + 1;
+    }
+    return res + txt.slice(last);
+  };
+
+  // 行ごとに処理して、HTMLの部品の配列を返す（inBox: ボックスの中。見出しは目次に入れない）
+  const renderLines = (txt, inBox) => {
+  const out = [];
+  // 4. ボックスを部品にし、何行にもわたる表 [題名|…] は改行を印に置きかえて1行にまとめる
+  txt = joinTableLines(extractBoxes(txt));
   // 箇条書き（* と # を重ねると深くなる）
   let listPre = '', listHtml = '';
   const LT = c => c === '*' ? 'ul' : 'ol';
@@ -1299,13 +1335,16 @@ function renderWiki(src, ctx = {}) {
     listPre = pre;
   };
 
-  for (const raw of text.split('\n')) {
+  for (const raw of txt.split('\n')) {
     const hadComment = raw.includes(CM);
     let line = raw.split(CM).join('');
     if (hadComment && line.trim() === '') continue; // コメントだけの行は行ごと消す
     let m, secNo = null;
     if ((m = line.match(/^\uE010(\d+)\uE011/))) { secNo = +m[1]; line = line.slice(m[0].length); }
     line = line.replace(/\uE010\d+\uE011/g, '');
+
+    // ボックス
+    if (boxToks.has(line.trim())) { flush(); out.push(line.trim()); continue; }
 
     // --- 水平線
     if (/^-{3,}\s*$/.test(line)) { flush(); out.push('<hr>'); continue; }
@@ -1315,6 +1354,7 @@ function renderWiki(src, ctx = {}) {
       flush();
       const level = m[1].length;
       const html = inline(m[2].trim(), tok, ctx);
+      if (inBox) { out.push(`<h${level + 1} class="box-h">${html}</h${level + 1}>`); continue; }
       const id = 'sec-' + headings.length;
       headings.push({ level, id, html });
       if (firstHeading < 0) firstHeading = out.length;
@@ -1341,6 +1381,9 @@ function renderWiki(src, ctx = {}) {
     out.push(line.trim() === '' ? '<div class="ln"><br></div>' : `<div class="ln">${inline(line, tok, ctx)}</div>`);
   }
   flush();
+  return out;
+  };
+  const out = renderLines(text, false);
 
   // 注釈があれば、最後に「脚注」の欄を付ける
   if (ctx.notes.length) {
@@ -1489,11 +1532,12 @@ function expandCalls(text, st, stack) {
 function findSections(text) {
   const s = String(text || '');
   const prot = protRanges(s);
+  const boxes = boxRanges(s, prot); // ボックスの中の見出しは節にしない
   const heads = [];
   let pos = 0;
   for (const line of s.split('\n')) {
     const m = line.match(/^(={1,4})(.+?)(={1,4})\s*$/);
-    if (m && m[1].length === m[3].length && m[2].trim() && !inRanges(prot, pos)) heads.push({ start: pos, level: m[1].length, name: m[2].trim() });
+    if (m && m[1].length === m[3].length && m[2].trim() && !inRanges(prot, pos) && !inRanges(boxes, pos)) heads.push({ start: pos, level: m[1].length, name: m[2].trim() });
     pos += line.length + 1;
   }
   heads.forEach((h, i) => {
@@ -1572,6 +1616,24 @@ function makeBracket(body, ctx) {
   const parts = body.split('|');
   if (parts.slice(1).some(p => p.includes('='))) return makeTable(parts[0], parts.slice(1));
   return makeImage(body);
+}
+
+// ボックスの背景色 |#色（最後に書く）
+const BOX_COLOR_RE = /\|[ \t]*(#(?:[0-9a-fA-F]{8}|[0-9a-fA-F]{6}|[0-9a-fA-F]{3,4}))\s*$/;
+// s の先頭から i 文字目までの [ ] の深さ
+const bracketDepth = (s, i) => { let d = 0; for (let k = 0; k < i; k++) { if (s[k] === '[') d++; else if (s[k] === ']') d--; } return d; };
+// 原文の [[[[ボックス]]]] の範囲
+function boxRanges(s, prot) {
+  const r = [];
+  for (let i = s.indexOf('[[[['); i >= 0; i = s.indexOf('[[[[', i)) {
+    if (inRanges(prot, i)) { i += 4; continue; }
+    let d = 0, j = i;
+    for (; j < s.length; j++) { if (s[j] === '[') d++; else if (s[j] === ']' && --d === 0) break; }
+    if (j >= s.length || s.slice(j - 3, j + 1) !== ']]]]') { i += 4; continue; }
+    r.push([i, j + 1]);
+    i = j + 1;
+  }
+  return r;
 }
 
 // 何行にもわたる表：[ ] の中の改行を NL の印にして1行にまとめる（表のときだけ）
@@ -1958,6 +2020,7 @@ const TOOLS = [
   { label: '[外部]', title: '外部サイトへのリンク  [URL]  /  [[URL|表示名]]', wrap: ['[[https://', '|表示名]]'], sample: 'example.com' },
   { label: '🖼 画像', title: '画像を登録して貼る  [画像名|説明]', upload: true },
   { label: '▦ 表', title: '表  [題名|項目=内容|項目=内容]', wrap: ['[', '|項目1=内容1|項目2=内容2]'], sample: '題名' },
+  { label: '▢ 箱', title: 'ボックス  [[[[文字]]]]  /  [[[[文字|#fff3cd]]]]（背景色を指定）。中で改行できる', wrap: ['[[[[', ']]]]'], sample: 'ボックスの中身' },
   { label: '注<sup>[1]</sup>', title: '注釈  [[[文字]]]（ページの最後の「脚注」に表示）', wrap: ['[[[', ']]]'], sample: '注釈' },
   { label: '“引用”', title: '発言の引用  ||発言|発言者||', wrap: ['||', '|発言者||'], sample: '発言' },
   { label: '→ 参照', title: 'ほかの記事への案内  >[[記事名]]（行の先頭に書く）', wrap: ['>[[', ']]'], sample: '記事名' },
@@ -1983,6 +2046,8 @@ const CHEAT = [
   ['[題名 (改行) |あA漢=いB (改行) 字]', '表の中はそのまま改行できる（項目の前後の改行は無視）'],
   ['>[[あA漢]]', 'ほかの記事への案内（行頭。「詳細は「あA漢」を参照」と表示）'],
   ['[[[あA漢]]]', '注釈（ページの最後の「脚注」に表示）'],
+  ['[[[[あA漢]]]]', '線のないボックス（中で改行できる。背景は薄い灰色）'],
+  ['[[[[あA漢|#fff3cd]]]]', '背景色を指定したボックス'],
   ['||あA漢|いB字||', '発言の引用（いB字は発言者）'],
   ['>>[[あA漢]]', '転送（本文の1行目に書くと「あA漢」へ転送）'],
   ['{あA漢}', 'カテゴリ（ページの一番下に表示。書いた場所には何も出ない）'],
@@ -2959,6 +3024,22 @@ function seed() {
 番号をタップ（クリック）すると、画面の下から注釈の中身が出てきます。外側をタップすると閉じます。
 脚注の ↑ をタップすると、本文の元の場所へ移動します。
 
+=ボックス=
+*\[[[[あA漢]]]]\ → 線のない、薄い灰色の背景のボックスに「あA漢」を入れます
+*\[[[[あA漢|#fff3cd]]]]\ → 最後に \|#色コード\ を付けると、その色の背景になります
+ボックスの中では改行でき、箇条書き・画像・表・リンクなども使えます。
+例：
+\[[[[
+'お知らせ'
+*ボックスの中でも箇条書きが使えます
+*改行もそのまま表示されます
+|#fff3cd]]]]\
+[[[[
+'お知らせ'
+*ボックスの中でも箇条書きが使えます
+*改行もそのまま表示されます
+|#fff3cd]]]]
+
 =発言の引用=
 *\||あA漢|いB字||\ → 「いB字」の発言として「あA漢」を表示します
 例：
@@ -3016,7 +3097,7 @@ function seed() {
 ページの名前は、ページのいちばん下の「名前を変更」から変えられます。
 画像の名前は「画像の一覧」から変えられます。その画像を使っている記事の書き方も自動で新しい名前に直ります。`, 4);
 
-  return { version: 11, id: newId(), savedAt: 0, settings: { name: DEFAULT_NAME, tagline: DEFAULT_TAGLINE, logo: '' }, images: {}, pages };
+  return { version: 12, id: newId(), savedAt: 0, settings: { name: DEFAULT_NAME, tagline: DEFAULT_TAGLINE, logo: '' }, images: {}, pages };
 }
 
 /* ---------- 起動 ---------- */
