@@ -179,11 +179,6 @@
    "time": 1797406778822,
    "size": 3072
   },
-  "stub": {
-   "file": "img/mxs1f3k8-qfttfv.svg",
-   "time": 1797540863498,
-   "size": 903
-  },
   "stub_small": {
    "file": "img/mxs1heev-6k215c.png",
    "time": 1797540970867,
@@ -193,7 +188,12 @@
    "file": "img/mxs1j8s6-eywlbs.png",
    "time": 1797541056888,
    "size": 2370
+  },
+  "stub_svg": {
+   "file": "img/mxs1f3k8-qfttfv.svg",
+   "time": 1797540863498,
+   "size": 903
   }
  },
- "savedAt": 1797541074021
+ "savedAt": 1797541080797
 }
