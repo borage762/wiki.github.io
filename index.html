@@ -228,6 +228,28 @@ body.readonly .edit-only { display: none !important; }
 }
 .content .wbox .box-h { margin: .3em 0 .2em; border: 0; }
 .content .wbox > :first-child { margin-top: 0; }
+.content .wbox-line { border: 1px solid #a2a9b1; }
+/* 等幅（コード） */
+.content code.mono, .content pre.mono-block {
+  font-family: Consolas, "BIZ UDGothic", "MS Gothic", "Osaka-Mono", monospace;
+  background: #f8f9fa; border: 1px solid #eaecf0; border-radius: 2px;
+}
+.content code.mono { padding: 1px 4px; font-size: .92em; }
+.content pre.mono-block { padding: 10px 14px; margin: .4em 0; font-size: 14px; line-height: 1.55; white-space: pre; overflow-x: auto; }
+/* ルビ */
+.content ruby rt { font-size: .55em; color: #54595d; }
+/* リンクのプレビュー */
+.link-preview {
+  position: fixed; z-index: 70; width: 320px; max-width: calc(100vw - 16px);
+  background: #fff; border: 1px solid var(--border); border-radius: 4px;
+  box-shadow: 0 6px 20px rgba(0,0,0,.18); overflow: hidden; cursor: pointer;
+  font-size: 14px; line-height: 1.6;
+}
+.link-preview img { display: block; width: 100%; max-height: 180px; object-fit: cover; background: #f8f9fa; }
+.lp-body { padding: 10px 14px 12px; }
+.lp-title { font-weight: bold; font-size: 15.5px; margin-bottom: 4px; }
+.lp-text { color: #202122; display: -webkit-box; -webkit-line-clamp: 6; -webkit-box-orient: vertical; overflow: hidden; }
+.lp-text.empty { color: var(--muted); }
 /* 多重の箇条書き */
 .content li > ul, .content li > ol { margin: .1em 0 .1em 1.5em; }
 .content li.nb { list-style: none; }
@@ -236,7 +258,7 @@ body.readonly .edit-only { display: none !important; }
 @media print {
   @page { margin: 14mm 14mm 16mm; }
   body { background: #fff; }
-  .top, .sidebar, .overlay, .tabs, .page-footer, .toast, .note-sheet, .lightbox, .toc-toggle, .backlinks, .note-back { display: none !important; }
+  .link-preview, .top, .sidebar, .overlay, .tabs, .page-footer, .toast, .note-sheet, .lightbox, .toc-toggle, .backlinks, .note-back { display: none !important; }
   .layout { display: block; max-width: none; }
   .main { padding: 0; }
   .article { border: 0; padding: 0; min-height: 0; }
@@ -536,6 +558,7 @@ mark { background: #fef6a7; padding: 0 1px; }
 </div>
 <div id="lightbox" class="lightbox" hidden><figure><img id="lbImg" alt=""><figcaption id="lbCap"></figcaption></figure></div>
 <div id="toast" class="toast"></div>
+<div id="linkPreview" class="link-preview" hidden></div>
 
 <!-- 「HTMLファイルに保存」をすると、ここに記事・画像・設定のデータが書き込まれます -->
 <script type="application/json" id="wiki-data"></script>
@@ -651,11 +674,11 @@ function isValidDb(d) {
 }
 function normalize(d) {
   // 手を付けていないヘルプページは、新しい文法の説明に入れかえる
-  if ((d.version || 1) < 12) {
+  if ((d.version || 1) < 13) {
     const h = d.pages[HELP];
     if (h && h.revs.length === 1) h.revs[0].text = seed().pages[HELP].revs[0].text;
   }
-  d.version = 12;
+  d.version = 13;
   if (!d.id) d.id = newId();
   d.settings = Object.assign({ name: DEFAULT_NAME, tagline: DEFAULT_TAGLINE, logo: '' }, d.settings || {});
   if (!d.images || typeof d.images !== 'object') d.images = {};
@@ -1229,9 +1252,9 @@ const COLOR_SRC = String.raw`<\{((?:(?!<\{)[^\n])+?)\|[ \t]*(#(?:[0-9a-fA-F]{8}|
 const COLOR_RE = new RegExp(COLOR_SRC, 'g');
 const unColor = s => { for (let p; p !== s;) { p = s; s = s.replace(COLOR_RE, '$1'); } return s; };
 // 原文で「守る範囲」を探す正規表現（\…\ 取り消し線 色 コメント）。取り消し線と色は読み飛ばすだけ
-const PROT_SRC = String.raw`\\[\s\S]*?\\|>-[^\n]+?-<|` + COLOR_SRC + String.raw`|<[\s\S]*?>`;
+const PROT_SRC = String.raw`\\[\s\S]*?\\|\{\/[\s\S]*?\/\}|>-[^\n]+?-<|` + COLOR_SRC + String.raw`|<[\s\S]*?>`;
 const isSkipOnly = m => m[0].startsWith('>-') || m[1] !== undefined;
-const stripEscCmt = s => unColor(String(s || '').replace(/\\[\s\S]*?\\/g, '')).replace(/>-([^\n]+?)-<|<[\s\S]*?>/g, (m, c) => c !== undefined ? c : '');
+const stripEscCmt = s => unColor(String(s || '').replace(/\\[\s\S]*?\\|\{\/[\s\S]*?\/\}/g, '')).replace(/>-([^\n]+?)-<|<[\s\S]*?>/g, (m, c) => c !== undefined ? c : '');
 
 function renderWiki(src, ctx = {}) {
   ctx = { ...ctx, notes: [] }; // notes: 注釈の中身（番号順）
@@ -1257,13 +1280,21 @@ function renderWiki(src, ctx = {}) {
   src = expandTemplates(src);
 
   const tokens = [];
+  const boxToks = new Set(); // 1行まるごと使う部品（ボックス・何行もの等幅）
   const tok = html => PH_S + (tokens.push(html) - 1) + PH_E;
   let text = String(src).replace(/\r\n?/g, '\n').replace(/[-]/g, '');
 
   text = text.replace(/[\uE003-\uE005]/g, '');
 
   // 1. \…\ 特殊記号無効化（\\ は「\」そのもの）
-  text = text.replace(/\\([\s\S]*?)\\/g, (m, c) => tok(c === '' ? '<span class="bs">\\</span>' : esc(c).replace(/\n/g, '<br>')));
+  //    {/等幅/} もここで処理する（先に始まった方が優先。等幅の中の \ はそのまま）
+  text = text.replace(/\\([\s\S]*?)\\|\{\/([\s\S]*?)\/\}/g, (m, c, code) => {
+    if (code === undefined) return tok(c === '' ? '<span class="bs">\\</span>' : esc(c).replace(/\n/g, '<br>'));
+    if (!code.includes('\n')) return tok(`<code class="mono">${esc(code)}</code>`);
+    const t = tok(`<pre class="mono-block">${esc(code.replace(/^[ \t]*\n/, '').replace(/\n[ \t]*$/, ''))}</pre>`);
+    boxToks.add(t);
+    return t;
+  });
   // 1.4 <{文字|#色}> 文字の色（< がコメントと間違えられないよう、先に部品にする）
   for (let prev; prev !== text;) {
     prev = text;
@@ -1283,7 +1314,6 @@ function renderWiki(src, ctx = {}) {
   });
   const headings = [];
   let firstHeading = -1;
-  const boxToks = new Set();
 
   // [[[[ボックス]]]]  [[[[ボックス|#背景色]]]] → 中身を先に処理して1つの部品にする
   const extractBoxes = txt => {
@@ -1297,11 +1327,15 @@ function renderWiki(src, ctx = {}) {
       }
       if (j >= txt.length || txt.slice(j - 3, j + 1) !== ']]]]') { i += 4; continue; }
       let inner = txt.slice(i + 4, j - 3);
-      let style = '';
-      const cm = inner.match(BOX_COLOR_RE);
-      if (cm && bracketDepth(inner, cm.index) === 0) { style = ` style="background:${cm[1]}"`; inner = inner.slice(0, cm.index); }
+      // 最後の |#色 と |true（枠線）を読む
+      let style = '', line = false;
+      for (let cm; (cm = inner.match(BOX_OPT_RE)) && bracketDepth(inner, cm.index) === 0;) {
+        if (cm[1].toLowerCase() === 'true') line = true;
+        else if (!style) style = ` style="background:${cm[1]}"`;
+        inner = inner.slice(0, cm.index);
+      }
       inner = inner.replace(/^[ \t]*\n/, '').replace(/\n[ \t]*$/, '');
-      const t = tok(`<div class="wbox"${style}>${renderLines(inner, true).join('')}</div>`);
+      const t = tok(`<div class="wbox${line ? ' wbox-line' : ''}"${style}>${renderLines(inner, true).join('')}</div>`);
       boxToks.add(t);
       // ボックスは1行を使う（前後に文字があれば行を分ける）
       res += txt.slice(last, i) + (i > 0 && txt[i - 1] !== '\n' ? '\n' : '') + t + (j + 1 < txt.length && txt[j + 1] !== '\n' ? '\n' : '');
@@ -1598,6 +1632,8 @@ function inline(s, tok, ctx) {
 // 注釈・引用・リンク・画像を部品（tok）に置き換える
 const NOTE_RE = /\[\[\[((?:[^\[\]\n]|\[\[[^\[\]\n]*\]\]|\[[^\[\]\n]*\])+?)\]\]\]/g; // 中にリンクや画像があってもよい
 function linkify(s, tok, ctx) {
+  // ^[漢字|かんじ]^ ルビ
+  s = s.replace(/\^\[([^\[\]\n|]+)\|([^\[\]\n]+)\]\^/g, (m, base, rt) => tok(`<ruby>${fmt(base)}<rp>(</rp><rt>${fmt(rt)}</rt><rp>)</rp></ruby>`));
   s = s.replace(NOTE_RE, (m, body) => tok(makeNote(body, tok, ctx)));
   s = s.replace(/\[\[([^\[\]\n]+?)\]\]/g, (m, body) => tok(makeLink(body, true, ctx)));
   // [ ] は内側から順に処理する（表の中の画像などに対応）
@@ -1619,7 +1655,7 @@ function makeBracket(body, ctx) {
 }
 
 // ボックスの背景色 |#色（最後に書く）
-const BOX_COLOR_RE = /\|[ \t]*(#(?:[0-9a-fA-F]{8}|[0-9a-fA-F]{6}|[0-9a-fA-F]{3,4}))\s*$/;
+const BOX_OPT_RE = /\|[ \t]*(#(?:[0-9a-fA-F]{8}|[0-9a-fA-F]{6}|[0-9a-fA-F]{3,4})|true)\s*$/i;
 // s の先頭から i 文字目までの [ ] の深さ
 const bracketDepth = (s, i) => { let d = 0; for (let k = 0; k < i; k++) { if (s[k] === '[') d++; else if (s[k] === ']') d--; } return d; };
 // 原文の [[[[ボックス]]]] の範囲
@@ -1808,6 +1844,7 @@ window.addEventListener('beforeunload', e => {
 
 function route() {
   dirty = false;
+  hidePreview();
   const h = location.hash.replace(/^#\/?/, '');
   if (!h) { location.replace(pageHref(MAIN)); return; }
   currentHash = location.hash;
@@ -2006,6 +2043,8 @@ const TOOLS = [
   { label: '<s>S</s>', title: '取り消し線  >-文字-<', wrap: ['>-', '-<'], sample: '取り消し' },
   { label: '<u>U</u>', title: '下線  _-文字-_', wrap: ['_-', '-_'], sample: '下線' },
   { label: '<span style="color:#d33">色</span>', title: '文字の色  <{文字|#ff0000}>', color: true },
+  { label: '<ruby>漢<rt>かん</rt></ruby>', title: 'ルビ（ふりがな）  ^[漢字|かんじ]^', wrap: ['^[', '|ふりがな]^'], sample: '漢字' },
+  { label: '<code>等幅</code>', title: '等幅（コード）  {/文字/}（中の記号はそのまま表示。何行でも書ける）', wrap: ['{/', '/}'], sample: 'コード' },
   { label: 'X<sub>2</sub>', title: '下付き文字  _文字_', wrap: ['_', '_'], sample: '2' },
   'sep',
   { label: '大', title: '大見出し  =文字=', line: '=', sample: '大見出し' },
@@ -2020,7 +2059,7 @@ const TOOLS = [
   { label: '[外部]', title: '外部サイトへのリンク  [URL]  /  [[URL|表示名]]', wrap: ['[[https://', '|表示名]]'], sample: 'example.com' },
   { label: '🖼 画像', title: '画像を登録して貼る  [画像名|説明]', upload: true },
   { label: '▦ 表', title: '表  [題名|項目=内容|項目=内容]', wrap: ['[', '|項目1=内容1|項目2=内容2]'], sample: '題名' },
-  { label: '▢ 箱', title: 'ボックス  [[[[文字]]]]  /  [[[[文字|#fff3cd]]]]（背景色を指定）。中で改行できる', wrap: ['[[[[', ']]]]'], sample: 'ボックスの中身' },
+  { label: '▢ 箱', title: 'ボックス  [[[[文字]]]]  /  [[[[文字|#fff3cd]]]]（背景色）  /  [[[[文字|true]]]]（枠線）。中で改行できる', wrap: ['[[[[', ']]]]'], sample: 'ボックスの中身' },
   { label: '注<sup>[1]</sup>', title: '注釈  [[[文字]]]（ページの最後の「脚注」に表示）', wrap: ['[[[', ']]]'], sample: '注釈' },
   { label: '“引用”', title: '発言の引用  ||発言|発言者||', wrap: ['||', '|発言者||'], sample: '発言' },
   { label: '→ 参照', title: 'ほかの記事への案内  >[[記事名]]（行の先頭に書く）', wrap: ['>[[', ']]'], sample: '記事名' },
@@ -2033,7 +2072,8 @@ const TOOLS = [
 ];
 
 const CHEAT = [
-  ["'あA漢'", '太字'], ['/あA漢/', '斜体'], ['|あA漢|', '細字'], ['>-あA漢-<', '取り消し線'], ['_-あA漢-_', '下線'], ['<{あA漢|#abcdef}>', '文字の色（# の後ろは色コード。例：#ff0000 は赤）'], ['_あA漢_', '下付き文字'],
+  ["'あA漢'", '太字'], ['/あA漢/', '斜体'], ['|あA漢|', '細字'], ['>-あA漢-<', '取り消し線'], ['_-あA漢-_', '下線'], ['<{あA漢|#abcdef}>', '文字の色（# の後ろは色コード。例：#ff0000 は赤）'],
+  ['^[あA漢|いB字]^', 'ルビ（あA漢 の上に いB字）'], ['{/あA漢/}', '等幅（コード。中の記号はそのまま表示、何行でも書ける）'], ['_あA漢_', '下付き文字'],
   ['*あA漢', '箇条書き（行頭）'], ['#あA漢', '番号書き（行頭）'], ['**あA漢', '2段目の箇条書き（*・#を重ねるほど深くなる）'],
   ['=あA漢=', '大見出し'], ['==あA漢==', '中見出し'], ['===あA漢===', '小見出し'], ['====あA漢====', '小々見出し'],
   ['<あA漢>', 'コメントアウト（表示されない）'],
@@ -2048,6 +2088,7 @@ const CHEAT = [
   ['[[[あA漢]]]', '注釈（ページの最後の「脚注」に表示）'],
   ['[[[[あA漢]]]]', '線のないボックス（中で改行できる。背景は薄い灰色）'],
   ['[[[[あA漢|#fff3cd]]]]', '背景色を指定したボックス'],
+  ['[[[[あA漢|true]]]]', '枠線のあるボックス（[[[[あA漢|#abcdef|true]]]] で背景色と枠線）'],
   ['||あA漢|いB字||', '発言の引用（いB字は発言者）'],
   ['>>[[あA漢]]', '転送（本文の1行目に書くと「あA漢」へ転送）'],
   ['{あA漢}', 'カテゴリ（ページの一番下に表示。書いた場所には何も出ない）'],
@@ -2429,9 +2470,9 @@ function goRandom() {
 function imageUsage() {
   const map = {};
   for (const t of Object.keys(db.pages)) {
-    const re = /(?<!\[)\[([^\[\]\n|]+)\|([^\[\]\n]*)\](?!\])/g;
+    const re = /(?<![\[\^])\[([^\[\]\n|]+)\|([^\[\]\n]*)\](?![\]\^])/g;
     // 特殊記号無効化 \…\ とコメント <…> の中は数えない（説明の \=\ などは残す）
-    const text = unColor(getText(t).replace(/\\([\s\S]*?)\\/g, (m, c) => /[\[\]]/.test(c) ? '' : m))
+    const text = unColor(getText(t).replace(/\\([\s\S]*?)\\|\{\/[\s\S]*?\/\}/g, (m, c) => c === undefined || /[\[\]]/.test(c) ? '' : m))
       .replace(/>-([^\n]+?)-<|<[\s\S]*?>/g, (m, c) => c !== undefined ? c : '');
     let m;
     while ((m = re.exec(text))) {
@@ -2451,7 +2492,7 @@ function renameImageRefs(text, from, to) {
   const inProt = i => prot.some(([a, b]) => i >= a && i < b);
 
   let out = '', last = 0, count = 0;
-  const re = /(?<!\[)\[([^\[\]\n|]+)\|/g;
+  const re = /(?<![\[\^])\[([^\[\]\n|]+)\|/g;
   while ((m = re.exec(text))) {
     if (inProt(m.index) || normImgName(m[1]) !== from) continue;
     // 対応する ] を探す
@@ -2800,6 +2841,76 @@ function closeNoteSheet() {
   if (sheetRef) { sheetRef.classList.remove('active'); sheetRef = null; }
 }
 
+// リンクのプレビュー（マウスを乗せると、記事の最初の部分と画像を小さく表示）
+const CAN_HOVER = !!(window.matchMedia && matchMedia('(hover: hover) and (pointer: fine)').matches);
+const pv = { link: null, timer: 0, hideTimer: 0, title: '', cache: new Map() };
+const pvEl = $('#linkPreview');
+function previewData(title) {
+  let t = title;
+  const to = redirectTarget(t);
+  if (to && getPage(to)) t = to;
+  const key = t + '\n' + db.savedAt;
+  if (pv.cache.has(key)) return pv.cache.get(key);
+  const box = document.createElement('div');
+  box.innerHTML = renderWiki(getText(t), { current: t, cats: false });
+  const img = box.querySelector('.thumb img, .infobox img, img');
+  box.querySelectorAll('.toc, .infobox, .thumb, figure, sup.ref, .redirect-box, .hatnote, .footnotes, h2, h3, h4, h5, h6, pre, .img-missing').forEach(x => x.remove());
+  box.querySelectorAll('.ln, li, .wbox, .quote').forEach(x => x.append(' '));
+  let text = box.textContent.replace(/\s+/g, ' ').trim();
+  if (text.length > 220) text = text.slice(0, 220) + '…';
+  const d = { title: t, text, img: img ? img.getAttribute('src') : '' };
+  if (pv.cache.size > 200) pv.cache.clear();
+  pv.cache.set(key, d);
+  return d;
+}
+function showPreview(a, title) {
+  const d = previewData(title);
+  pvEl.innerHTML = (d.img ? `<img src="${esc(d.img)}" alt="">` : '') +
+    `<div class="lp-body"><div class="lp-title">${esc(d.title)}</div><div class="lp-text${d.text ? '' : ' empty'}">${esc(d.text || '（本文はまだありません）')}</div></div>`;
+  pvEl.dataset.title = d.title;
+  pvEl.hidden = false;
+  const r = a.getBoundingClientRect();
+  const w = pvEl.offsetWidth, h = pvEl.offsetHeight;
+  const left = Math.max(8, Math.min(r.left, innerWidth - w - 8));
+  const top = r.bottom + 8 + h <= innerHeight - 8 ? r.bottom + 8 : Math.max(8, r.top - h - 8);
+  pvEl.style.left = left + 'px';
+  pvEl.style.top = top + 'px';
+}
+function hidePreview() {
+  clearTimeout(pv.timer);
+  clearTimeout(pv.hideTimer);
+  pvEl.hidden = true;
+  if (pv.link && pv.title) pv.link.setAttribute('title', pv.title); // 消しておいた説明を戻す
+  pv.link = null;
+  pv.title = '';
+}
+document.addEventListener('mouseover', e => {
+  if (!CAN_HOVER || !db) return;
+  if (pvEl.contains(e.target)) { clearTimeout(pv.hideTimer); return; }
+  const a = e.target.closest('a[href^="#/page/"]');
+  if (!a || a === pv.link) { if (a) clearTimeout(pv.hideTimer); return; }
+  if (a.classList.contains('new') || a.closest('.tabs, .sidebar, .top, .link-preview')) return;
+  let title;
+  try { title = normTitle(decodeURIComponent(a.getAttribute('href').slice(7).split('/')[0])); } catch (err) { return; }
+  if (!getPage(title)) return;
+  hidePreview();
+  pv.link = a;
+  pv.title = a.getAttribute('title') || '';
+  a.removeAttribute('title'); // ブラウザの説明表示と重ならないように
+  pv.timer = setTimeout(() => { if (pv.link === a) showPreview(a, title); }, 450);
+});
+document.addEventListener('mouseout', e => {
+  if (!pv.link) return;
+  const to = e.relatedTarget;
+  if (to && (pv.link.contains(to) || pvEl.contains(to))) return;
+  if (pv.link.contains(e.target) || pvEl.contains(e.target)) {
+    clearTimeout(pv.timer);
+    pv.hideTimer = setTimeout(hidePreview, 250);
+  }
+});
+pvEl.addEventListener('click', () => { const t = pvEl.dataset.title; hidePreview(); location.hash = pageHref(t); });
+window.addEventListener('scroll', () => { if (!pvEl.hidden) hidePreview(); }, { passive: true });
+
 // 節の折りたたみ：閉じた見出しから、同じか上の階層の次の見出しまでを隠す
 function applyCollapse(box) {
   let hide = 0;
@@ -2952,6 +3063,13 @@ function seed() {
 *\>-あA漢-<\ → >-あA漢-<（取り消し線）
 *\_-あA漢-_\ → _-あA漢-_（下線）
 *\<{あA漢|#d33333}>\ → <{あA漢|#d33333}>（文字の色。# の後ろに色コードを書きます）
+*\^[漢字|かんじ]^\ → ^[漢字|かんじ]^（ルビ。\|\ の左の文字の上に、右の文字を小さく表示します）
+*\{/あA漢/}\ → {/あA漢/}（等幅。コードなどに使います。中の記号は飾りにならず、そのまま表示されます）
+例：{/C:\Users\name/}（等幅の中では \\ もそのまま表示されます）
+何行にもわたって書くと、枠の中にまとめて表示されます。
+{/function hello() {
+  console.log('こんにちは');
+}/}
 例：\<{赤|#ff0000}>\ → <{赤|#ff0000}>、\<{青|#0645ad}>\ → <{青|#0645ad}>、\<{緑|#008000}>\ → <{緑|#008000}>
 *\_あA漢_\ → あA漢_あA漢_（下付き文字） 例：\H_2_O\ → H_2_O
 *\'/あA漢/'\ → '/あA漢/'（組み合わせることもできます）
@@ -3027,6 +3145,7 @@ function seed() {
 =ボックス=
 *\[[[[あA漢]]]]\ → 線のない、薄い灰色の背景のボックスに「あA漢」を入れます
 *\[[[[あA漢|#fff3cd]]]]\ → 最後に \|#色コード\ を付けると、その色の背景になります
+*\[[[[あA漢|true]]]]\ → 最後に \|true\ を付けると枠線が付きます（\[[[[あA漢|#fff3cd|true]]]]\ で背景色と枠線）
 ボックスの中では改行でき、箇条書き・画像・表・リンクなども使えます。
 例：
 \[[[[
@@ -3093,11 +3212,13 @@ function seed() {
 
 ---
 ==ページ名・画像名について==
+リンクにマウスを乗せると、そのページの最初の部分と画像が小さく表示されます（パソコンのみ）。
+
 ページ名と画像名には \[ ] | < >\ と \\ は使えません。
 ページの名前は、ページのいちばん下の「名前を変更」から変えられます。
 画像の名前は「画像の一覧」から変えられます。その画像を使っている記事の書き方も自動で新しい名前に直ります。`, 4);
 
-  return { version: 12, id: newId(), savedAt: 0, settings: { name: DEFAULT_NAME, tagline: DEFAULT_TAGLINE, logo: '' }, images: {}, pages };
+  return { version: 13, id: newId(), savedAt: 0, settings: { name: DEFAULT_NAME, tagline: DEFAULT_TAGLINE, logo: '' }, images: {}, pages };
 }
 
 /* ---------- 起動 ---------- */
