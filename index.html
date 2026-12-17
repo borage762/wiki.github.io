@@ -209,6 +209,17 @@ body.readonly .edit-only { display: none !important; }
   font-size: 14.5px; color: #3a3f44; white-space: normal;
 }
 .content .hatnote .hat-arrow { color: var(--muted); margin-right: 4px; }
+/* 節：見出しをタップで折りたたみ、［編集］ */
+.content .sec-h { cursor: pointer; }
+.content .sec-h::before {
+  content: ""; display: inline-block; vertical-align: middle;
+  border-left: 5px solid transparent; border-right: 5px solid transparent; border-top: 7px solid #a2a9b1;
+  margin: 0 9px .12em 0; transition: transform .15s;
+}
+.content .sec-h.collapsed::before { transform: rotate(-90deg); }
+.content .sec-hidden { display: none !important; }
+.sec-edit { font-size: 13px; font-weight: normal; margin-left: 12px; color: var(--muted); white-space: nowrap; vertical-align: middle; }
+.content .fc a { color: inherit; }
 /* 多重の箇条書き */
 .content li > ul, .content li > ol { margin: .1em 0 .1em 1.5em; }
 .content li.nb { list-style: none; }
@@ -222,6 +233,8 @@ body.readonly .edit-only { display: none !important; }
   .main { padding: 0; }
   .article { border: 0; padding: 0; min-height: 0; }
   .toc.collapsed ul { display: block; }
+  .content .sec-hidden { display: revert !important; }
+  .content .sec-h::before, .sec-edit { display: none !important; }
   a, a.new, .content a { color: inherit !important; text-decoration: none !important; }
   .infobox, .thumb, blockquote, .toc, .redirect-box, .hatnote { break-inside: avoid; }
   .content h2, .content h3, .content h4, .content h5 { break-after: avoid; }
@@ -488,6 +501,7 @@ mark { background: #fef6a7; padding: 0 1px; }
     <ul>
       <li class="edit-only"><a href="#/new">新しいページを作成</a></li>
       <li><a href="#/images">画像の一覧</a></li>
+      <li><a href="#/templates">テンプレートの一覧</a></li>
       <li><a data-page="ヘルプ:文法">文法のヘルプ</a></li>
     </ul>
     <h3>保存・共有</h3>
@@ -629,11 +643,11 @@ function isValidDb(d) {
 }
 function normalize(d) {
   // 手を付けていないヘルプページは、新しい文法の説明に入れかえる
-  if ((d.version || 1) < 9) {
+  if ((d.version || 1) < 11) {
     const h = d.pages[HELP];
     if (h && h.revs.length === 1) h.revs[0].text = seed().pages[HELP].revs[0].text;
   }
-  d.version = 9;
+  d.version = 11;
   if (!d.id) d.id = newId();
   d.settings = Object.assign({ name: DEFAULT_NAME, tagline: DEFAULT_TAGLINE, logo: '' }, d.settings || {});
   if (!d.images || typeof d.images !== 'object') d.images = {};
@@ -1202,7 +1216,14 @@ const INLINE = { "'": ['<b>', '</b>'], '/': ['<i>', '</i>'], '|': ['<span class=
 const ST_O = '', ST_C = ''; // 取り消し線 >-…-< の始まりと終わりの印
 const STRIKE_RE = />-([^\n]+?)-</g;
 // \…\ と <…> を取りのぞく（>-…-< の < をコメントと間違えないようにする）
-const stripEscCmt = s => String(s || '').replace(/\\[\s\S]*?\\/g, '').replace(/>-([^\n]+?)-<|<[\s\S]*?>/g, (m, c) => c !== undefined ? c : '');
+// <{文字|#色}> 文字の色（中に <{ }> があれば内側から）
+const COLOR_SRC = String.raw`<\{((?:(?!<\{)[^\n])+?)\|[ \t]*(#(?:[0-9a-fA-F]{8}|[0-9a-fA-F]{6}|[0-9a-fA-F]{3,4}))[ \t]*\}>`;
+const COLOR_RE = new RegExp(COLOR_SRC, 'g');
+const unColor = s => { for (let p; p !== s;) { p = s; s = s.replace(COLOR_RE, '$1'); } return s; };
+// 原文で「守る範囲」を探す正規表現（\…\ 取り消し線 色 コメント）。取り消し線と色は読み飛ばすだけ
+const PROT_SRC = String.raw`\\[\s\S]*?\\|>-[^\n]+?-<|` + COLOR_SRC + String.raw`|<[\s\S]*?>`;
+const isSkipOnly = m => m[0].startsWith('>-') || m[1] !== undefined;
+const stripEscCmt = s => unColor(String(s || '').replace(/\\[\s\S]*?\\/g, '')).replace(/>-([^\n]+?)-<|<[\s\S]*?>/g, (m, c) => c !== undefined ? c : '');
 
 function renderWiki(src, ctx = {}) {
   ctx = { ...ctx, notes: [] }; // notes: 注釈の中身（番号順）
@@ -1218,6 +1239,14 @@ function renderWiki(src, ctx = {}) {
     if (!rd.rest.trim()) return redirectBox;
     src = rd.rest;
   }
+  // 節ごとの編集用に、本文の見出しの行に番号の印を付ける（テンプレートの中の見出しは対象外）
+  src = String(src).replace(/\r\n?/g, '\n').replace(/[\uE010\uE011]/g, '');
+  if (ctx.sectionEdit) {
+    const secs = findSections(src);
+    for (let i = secs.length - 1; i >= 0; i--) src = src.slice(0, secs[i].start) + '\uE010' + i + '\uE011' + src.slice(secs[i].start);
+  }
+  // テンプレートを展開
+  src = expandTemplates(src);
 
   const tokens = [];
   const tok = html => PH_S + (tokens.push(html) - 1) + PH_E;
@@ -1227,6 +1256,11 @@ function renderWiki(src, ctx = {}) {
 
   // 1. \…\ 特殊記号無効化（\\ は「\」そのもの）
   text = text.replace(/\\([\s\S]*?)\\/g, (m, c) => tok(c === '' ? '<span class="bs">\\</span>' : esc(c).replace(/\n/g, '<br>')));
+  // 1.4 <{文字|#色}> 文字の色（< がコメントと間違えられないよう、先に部品にする）
+  for (let prev; prev !== text;) {
+    prev = text;
+    text = text.replace(COLOR_RE, (m, c, hex) => tok(`<span class="fc" style="color:${hex}">`) + c + tok('</span>'));
+  }
   // 1.5 >-…-< 取り消し線（< がコメントと間違えられないよう、先に印に置きかえる）
   text = text.replace(STRIKE_RE, (m, c) => ST_O + c + ST_C);
   // 2. <…> コメントアウト
@@ -1267,9 +1301,11 @@ function renderWiki(src, ctx = {}) {
 
   for (const raw of text.split('\n')) {
     const hadComment = raw.includes(CM);
-    const line = raw.split(CM).join('');
+    let line = raw.split(CM).join('');
     if (hadComment && line.trim() === '') continue; // コメントだけの行は行ごと消す
-    let m;
+    let m, secNo = null;
+    if ((m = line.match(/^\uE010(\d+)\uE011/))) { secNo = +m[1]; line = line.slice(m[0].length); }
+    line = line.replace(/\uE010\d+\uE011/g, '');
 
     // --- 水平線
     if (/^-{3,}\s*$/.test(line)) { flush(); out.push('<hr>'); continue; }
@@ -1282,7 +1318,8 @@ function renderWiki(src, ctx = {}) {
       const id = 'sec-' + headings.length;
       headings.push({ level, id, html });
       if (firstHeading < 0) firstHeading = out.length;
-      out.push(`<h${level + 1} id="${id}">${html}</h${level + 1}>`);
+      const ed = secNo !== null && ctx.current ? `<span class="sec-edit edit-only">[<a href="${editHref(ctx.current)}/${secNo}">編集</a>]</span>` : '';
+      out.push(`<h${level + 1} id="${id}" class="sec-h">${html}${ed}</h${level + 1}>`);
       continue;
     }
 
@@ -1310,7 +1347,7 @@ function renderWiki(src, ctx = {}) {
     const level = headings.length ? Math.min(...headings.map(h => h.level)) : 1;
     headings.push({ level, id: 'sec-notes', html: '脚注' });
     if (firstHeading < 0) firstHeading = out.length;
-    out.push(`<h${level + 1} id="sec-notes">脚注</h${level + 1}><ol class="footnotes">${ctx.notes.map((n, i) =>
+    out.push(`<h${level + 1} id="sec-notes" class="sec-h">脚注</h${level + 1}><ol class="footnotes">${ctx.notes.map((n, i) =>
       `<li id="note-${i + 1}"><a href="#" class="note-back" data-sec="ref-${i + 1}" title="本文に戻る">↑</a> ${n}</li>`).join('')}</ol>`);
   }
 
@@ -1329,7 +1366,7 @@ function normCat(s) {
 }
 // 本文に書かれたカテゴリ（\…\ と <…> の中は除く）
 function extractCategories(src) {
-  const t = stripEscCmt(src);
+  const t = stripEscCmt(expandTemplates(src)); // テンプレートの中のカテゴリも含める
   const out = [];
   for (const m of t.matchAll(/\{([^{}\n]+)\}/g)) {
     const n = normCat(m[1]);
@@ -1357,6 +1394,121 @@ function categoryListing(name) {
     <p class="muted">${pages.length} ページ</p>
     ${pages.length ? `<ul class="list-cols">${pages.map(t => li(t, t)).join('')}</ul>` : '<p>まだこのカテゴリに入っているページはありません。</p>'}
   </div>`;
+}
+
+// {{テンプレート|名前=値}} → 「テンプレート:テンプレート」の中身に置きかえる（\…\ と <…> の中は除く）
+const TPL = 'テンプレート:';
+const PARAM_RE = /\{\{\{([^{}|]*)(?:\|([^{}]*))?\}\}\}/g;
+function protRanges(text) {
+  const r = [];
+  const re = new RegExp(PROT_SRC, 'g');
+  let m;
+  while ((m = re.exec(text))) if (!isSkipOnly(m)) r.push([m.index, m.index + m[0].length]);
+  return r;
+}
+const inRanges = (r, i) => r.some(([a, b]) => i >= a && i < b);
+// [ ] { } の外側にある文字の位置
+function topIndex(s, ch) {
+  let d = 0;
+  for (let i = 0; i < s.length; i++) {
+    const c = s[i];
+    if (c === '[' || c === '{') d++;
+    else if (c === ']' || c === '}') d = Math.max(0, d - 1);
+    else if (c === ch && d === 0) return i;
+  }
+  return -1;
+}
+function splitTop(s) {
+  const out = [];
+  for (let k; (k = topIndex(s, '|')) >= 0; s = s.slice(k + 1)) out.push(s.slice(0, k));
+  out.push(s);
+  return out;
+}
+// {{{名前}}} {{{名前|指定がないとき}}} を置きかえる（指定がなければそのまま表示）
+function substParams(text, args) {
+  if (!text.includes('{{{')) return text;
+  const prot = protRanges(text);
+  return text.replace(PARAM_RE, (m, name, def, off) => {
+    if (inRanges(prot, off)) return m;
+    const k = name.trim();
+    if (args && Object.prototype.hasOwnProperty.call(args, k)) return args[k];
+    if (def !== undefined) return def;
+    return '\\' + m.replace(/\\/g, '') + '\\';
+  });
+}
+// テンプレートのページ（転送ページなら転送先）
+function findTemplate(title) {
+  for (let n = 0; n < 4; n++) {
+    const text = getText(title);
+    if (text === null) return null;
+    const rd = parseRedirect(text);
+    if (!rd) return { title, text };
+    title = rd.target;
+  }
+  return null;
+}
+function expandTemplates(src) {
+  const s = String(src || '');
+  return s.includes('{{') ? expandCalls(substParams(s, null), { n: 0 }, []) : s;
+}
+function expandCalls(text, st, stack) {
+  if (!text.includes('{{')) return text;
+  const prot = protRanges(text);
+  let out = '', last = 0;
+  for (let i = text.indexOf('{{'); i >= 0; i = text.indexOf('{{', i)) {
+    if (inRanges(prot, i) || text[i + 2] === '{') { i += text[i + 2] === '{' ? 3 : 2; continue; }
+    let depth = 0, j = i;
+    for (; j < text.length; j++) {
+      if (text[j] === '{') depth++;
+      else if (text[j] === '}' && --depth === 0) break;
+    }
+    if (j >= text.length || text[j - 1] !== '}') { i += 2; continue; }
+    const parts = splitTop(text.slice(i + 2, j - 1));
+    const name = normTitle(parts[0]);
+    if (!name || validTitleError(TPL + name)) { i += 2; continue; }
+    const tpl = findTemplate(TPL + name);
+    let rep;
+    if (!tpl) rep = `[[${TPL}${name}]]`; // まだないテンプレートは赤いリンク
+    else if (stack.includes(tpl.title) || stack.length >= 20 || ++st.n > 500) rep = `\\【テンプレート「${name}」の読み込みがくり返されています】\\`;
+    else {
+      const args = {};
+      let pos = 0;
+      for (const p of parts.slice(1)) {
+        const eq = topIndex(p, '=');
+        if (eq < 0) args[String(++pos)] = p.trim();
+        else args[p.slice(0, eq).trim()] = p.slice(eq + 1).trim();
+      }
+      rep = expandCalls(substParams(tpl.text.replace(/^\n+|\n+$/g, ''), args), st, [...stack, tpl.title]);
+    }
+    out += text.slice(last, i) + rep;
+    last = i = j + 1;
+  }
+  return out + text.slice(last);
+}
+// 本文の見出し（節）の位置。節は次の同じか上の階層の見出しの手前まで（下の階層の節も含む）
+function findSections(text) {
+  const s = String(text || '');
+  const prot = protRanges(s);
+  const heads = [];
+  let pos = 0;
+  for (const line of s.split('\n')) {
+    const m = line.match(/^(={1,4})(.+?)(={1,4})\s*$/);
+    if (m && m[1].length === m[3].length && m[2].trim() && !inRanges(prot, pos)) heads.push({ start: pos, level: m[1].length, name: m[2].trim() });
+    pos += line.length + 1;
+  }
+  heads.forEach((h, i) => {
+    let j = i + 1;
+    while (j < heads.length && heads[j].level > h.level) j++;
+    h.end = j < heads.length ? heads[j].start : s.length;
+  });
+  return heads;
+}
+
+// テンプレートを使っているページ
+function templateUsers(title) {
+  const name = title.slice(TPL.length);
+  return allTitles().filter(t => t !== title &&
+    [...stripEscCmt(getText(t)).matchAll(/\{\{(?!\{)([^{}|\n]+)/g)].some(m => normTitle(m[1]) === name));
 }
 
 // >>[[転送先]]（本文の1行目）
@@ -1612,7 +1764,7 @@ function route() {
   switch (view) {
     case 'page': return viewPage(normTitle(a) || MAIN, { noredirect: b === 'noredirect' });
     case 'move': return viewMove(normTitle(a));
-    case 'edit': return normTitle(a) ? viewEdit(normTitle(a), false) : viewEdit('', true);
+    case 'edit': return normTitle(a) ? viewEdit(normTitle(a), false, b === undefined ? null : parseInt(b, 10)) : viewEdit('', true);
     case 'new': return viewEdit('', true);
     case 'history': return viewHistory(normTitle(a));
     case 'rev': return viewRev(normTitle(a), parseInt(b, 10));
@@ -1624,6 +1776,7 @@ function route() {
     case 'settings': return viewSettings();
     case 'categories': return viewCategories();
     case 'github': return viewGithub();
+    case 'templates': return viewTemplates();
     default: location.replace(pageHref(MAIN));
   }
 }
@@ -1634,7 +1787,7 @@ function tabs(title, active, exists) {
   const t = (key, label, href) => key === active
     ? `<span class="tab active">${label}</span>`
     : `<a class="tab" href="${href}">${label}</a>`;
-  const kind = title === MAIN ? 'メインページ' : title.startsWith('ヘルプ:') ? 'ヘルプ' : title.startsWith(CAT) ? 'カテゴリ' : '記事';
+  const kind = title === MAIN ? 'メインページ' : title.startsWith('ヘルプ:') ? 'ヘルプ' : title.startsWith(CAT) ? 'カテゴリ' : title.startsWith(TPL) ? 'テンプレート' : '記事';
   return `<div class="tabs">
     <div class="tabs-group"><span class="tab active">${kind}</span></div>
     <div class="tabs-group">${t('read', '閲覧', pageHref(title))}${canEdit() ? t('edit', exists ? '編集' : '作成', editHref(title)) : ''}${exists ? t('history', '履歴', histHref(title)) : ''}${exists && active === 'read' ? '<a class="tab" href="#" data-act="print" title="記事を印刷・PDFで保存">PDF</a>' : ''}</div>
@@ -1678,10 +1831,11 @@ function viewPage(title, opts = {}) {
       <h1 class="title">${esc(title)}</h1>
       <div class="from">出典: ${esc(siteName())}</div>
       ${opts.from ? `<div class="redirected">（<a href="${pageHref(opts.from)}/noredirect" title="転送ページそのものを見る">${esc(opts.from)}</a> から転送）</div>` : ''}
-      <div class="content">${renderWiki(getText(title), { current: title, toc: true, cats: false })}</div>
+      <div class="content">${renderWiki(getText(title), { current: title, toc: true, cats: false, sectionEdit: true })}</div>
       ${catName ? categoryListing(catName) : ''}
       ${catBox(extractCategories(getText(title)))}
       ${title === MAIN ? mainExtras() : ''}
+      ${title.startsWith(TPL) ? (u => u.length ? `<div class="backlinks">このテンプレートを使っているページ: ${u.map(t => `<a href="${pageHref(t)}">${esc(t)}</a>`).join(' ｜ ')}</div>` : '<div class="backlinks">このテンプレートを使っているページはまだありません。</div>')(templateUsers(title)) : ''}
       ${back.length ? `<div class="backlinks">このページへのリンク: ${back.map(t => `<a href="${pageHref(t)}">${esc(t)}</a>`).join(' ｜ ')}</div>` : ''}
     </article>
     <div class="page-footer">
@@ -1789,6 +1943,7 @@ const TOOLS = [
   { label: '<span class="thin">細</span>', title: '細字  |文字|', wrap: ['|', '|'], sample: '細字' },
   { label: '<s>S</s>', title: '取り消し線  >-文字-<', wrap: ['>-', '-<'], sample: '取り消し' },
   { label: '<u>U</u>', title: '下線  _-文字-_', wrap: ['_-', '-_'], sample: '下線' },
+  { label: '<span style="color:#d33">色</span>', title: '文字の色  <{文字|#ff0000}>', color: true },
   { label: 'X<sub>2</sub>', title: '下付き文字  _文字_', wrap: ['_', '_'], sample: '2' },
   'sep',
   { label: '大', title: '大見出し  =文字=', line: '=', sample: '大見出し' },
@@ -1807,6 +1962,7 @@ const TOOLS = [
   { label: '“引用”', title: '発言の引用  ||発言|発言者||', wrap: ['||', '|発言者||'], sample: '発言' },
   { label: '→ 参照', title: 'ほかの記事への案内  >[[記事名]]（行の先頭に書く）', wrap: ['>[[', ']]'], sample: '記事名' },
   { label: '↪ 転送', title: '転送ページにする  >>[[転送先]]（本文の1行目に書く）', wrap: ['>>[[', ']]'], sample: '転送先のページ名' },
+  { label: '{{型}}', title: 'テンプレート  {{テンプレート名}}  /  {{テンプレート名|名前=値}}', wrap: ['{{', '}}'], sample: 'テンプレート名' },
   { label: '{分類}', title: 'カテゴリ  {カテゴリ名}（ページの一番下に表示）', wrap: ['{', '}'], sample: 'カテゴリ名' },
   { label: '―', title: '水平線  ---', insert: '---' },
   { label: '&lt;注&gt;', title: 'コメントアウト  <文字>（表示されません）', wrap: ['<', '>'], sample: 'コメント' },
@@ -1814,7 +1970,7 @@ const TOOLS = [
 ];
 
 const CHEAT = [
-  ["'あA漢'", '太字'], ['/あA漢/', '斜体'], ['|あA漢|', '細字'], ['>-あA漢-<', '取り消し線'], ['_-あA漢-_', '下線'], ['_あA漢_', '下付き文字'],
+  ["'あA漢'", '太字'], ['/あA漢/', '斜体'], ['|あA漢|', '細字'], ['>-あA漢-<', '取り消し線'], ['_-あA漢-_', '下線'], ['<{あA漢|#abcdef}>', '文字の色（# の後ろは色コード。例：#ff0000 は赤）'], ['_あA漢_', '下付き文字'],
   ['*あA漢', '箇条書き（行頭）'], ['#あA漢', '番号書き（行頭）'], ['**あA漢', '2段目の箇条書き（*・#を重ねるほど深くなる）'],
   ['=あA漢=', '大見出し'], ['==あA漢==', '中見出し'], ['===あA漢===', '小見出し'], ['====あA漢====', '小々見出し'],
   ['<あA漢>', 'コメントアウト（表示されない）'],
@@ -1830,6 +1986,9 @@ const CHEAT = [
   ['||あA漢|いB字||', '発言の引用（いB字は発言者）'],
   ['>>[[あA漢]]', '転送（本文の1行目に書くと「あA漢」へ転送）'],
   ['{あA漢}', 'カテゴリ（ページの一番下に表示。書いた場所には何も出ない）'],
+  ['{{あA漢}}', 'テンプレート（「テンプレート:あA漢」の中身を表示）'],
+  ['{{あA漢|いB字=うC字}}', 'テンプレートの中の {{{いB字}}} を「うC字」にする'],
+  ['{{{いB字|えD字}}}', '（テンプレートの中に書く）置きかえる場所。指定がなければ「えD字」'],
   ['---', '水平線'], ['\\あA漢\\', '特殊記号無効化'],
 ];
 
@@ -1841,19 +2000,24 @@ function validTitleError(t) {
   return '';
 }
 
-function viewEdit(title, isNew) {
+function viewEdit(title, isNew, secNo = null) {
   const exists = !isNew && !!getPage(title);
-  const initial = exists ? getText(title) : '';
-  setTitle(isNew ? '新しいページを作成' : `「${title}」を${exists ? '編集' : '作成'}中`);
+  const full = exists ? getText(title).replace(/\r\n?/g, '\n') : '';
+  // 節ごとの編集：その節の部分だけを書きかえる
+  const sec = exists && secNo !== null ? findSections(full)[secNo] || null : null;
+  const initial = sec ? full.slice(sec.start, sec.end) : full;
+  const secLabel = sec ? `（節「${sec.name.replace(/\\/g, '')}」）` : '';
+  setTitle(isNew ? '新しいページを作成' : `「${title}」を${exists ? '編集' : '作成'}中${secLabel}`);
 
   main.innerHTML = (isNew ? '' : tabs(title, 'edit', exists)) + `<article class="article">
     ${isNew
       ? `<h1 class="title">新しいページを作成</h1>
          <label class="field">ページ名<input id="titleInput" type="text" maxlength="100" placeholder="例：東京タワー"></label>`
-      : `<h1 class="title">「${esc(title)}」を${exists ? '編集' : '作成'}中</h1>`}
+      : `<h1 class="title">「${esc(title)}」を${exists ? '編集' : '作成'}中${esc(secLabel)}</h1>${sec ? `<p class="hint">この節だけを編集しています。<a href="${editHref(title)}">ページ全体を編集する</a></p>` : ''}`}
     <div class="toolbar" id="toolbar">${TOOLS.map((t, i) => t === 'sep' ? '<span class="sep"></span>'
       : `<button type="button" data-tool="${i}" title="${esc(t.title)}">${t.label}</button>`).join('')}</div>
     <input type="file" id="edImgFile" accept="image/*" hidden>
+    <input type="color" id="edColor" value="#d33333" style="position:absolute;width:1px;height:1px;opacity:0;pointer-events:none" tabindex="-1" aria-hidden="true">
     <div class="editor-wrap" id="editorWrap">
       <textarea id="editor" spellcheck="false" placeholder="ここに本文を書きます。改行は書いたとおりに表示されます。"></textarea>
       <div class="preview"><div class="preview-label">プレビュー</div><div class="content" id="previewBody"></div></div>
@@ -1893,6 +2057,7 @@ function viewEdit(title, isNew) {
     if (!b) return;
     const tool = TOOLS[+b.dataset.tool];
     if (tool.upload) $('#edImgFile').click();
+    else if (tool.color) { const c = $('#edColor'); if (c.showPicker) { try { c.showPicker(); } catch (err) { c.click(); } } else c.click(); }
     else applyTool(ed, tool);
   });
 
@@ -1917,6 +2082,9 @@ function viewEdit(title, isNew) {
     toast(`画像「${n}」を登録しました。「説明」を書きかえてください`);
   });
 
+  // 色を選んだら <{文字|#色}> で囲む
+  $('#edColor').addEventListener('change', e => applyTool(ed, { wrap: ['<{', '|' + e.target.value + '}>'], sample: '文字' }));
+
   $('#prevToggle').addEventListener('change', e => $('#editorWrap').classList.toggle('no-preview', !e.target.checked));
   $('#cancelBtn').onclick = () => { location.hash = isNew ? pageHref(MAIN) : pageHref(title); };
 
@@ -1929,11 +2097,16 @@ function viewEdit(title, isNew) {
       if (err) { toast(err); if (titleInput) titleInput.focus(); return; }
       if (isNew && getPage(t)) { toast('同じ名前のページがすでにあります'); titleInput.focus(); return; }
     }
-    if (!ed.value.trim()) { toast('本文が空です'); ed.focus(); return; }
     if (exists && ed.value === initial) { dirty = false; toast('変更はありません'); location.hash = pageHref(t); return; }
+    let text = ed.value;
+    if (sec) { // 節を本文に戻す（後ろに続きがあれば改行でつなぐ）
+      if (sec.end < full.length && text && !text.endsWith('\n')) text += '\n';
+      text = full.slice(0, sec.start) + text + full.slice(sec.end);
+    }
+    if (!text.trim()) { toast('本文が空です'); ed.focus(); return; }
     saving = true;
-    const summary = $('#summary').value.trim() || (exists ? '' : '新規作成');
-    const ok = await savePage(t, ed.value, summary);
+    const summary = $('#summary').value.trim() || (sec ? `「${sec.name}」節を編集` : exists ? '' : '新規作成');
+    const ok = await savePage(t, text, summary);
     saving = false;
     if (!ok) return;
     dirty = false;
@@ -2051,6 +2224,42 @@ function viewAll() {
   </article>`;
 }
 
+/* ---------- テンプレートの一覧 ---------- */
+function viewTemplates() {
+  setTitle('テンプレートの一覧');
+  const titles = allTitles().filter(t => t.startsWith(TPL));
+  // それぞれのテンプレートを使っているページの数
+  const used = new Map();
+  for (const t of Object.keys(db.pages)) {
+    const names = new Set([...stripEscCmt(getText(t)).matchAll(/\{\{(?!\{)([^{}|\n]+)/g)].map(m => normTitle(m[1])));
+    names.forEach(n => { if (TPL + n !== t) used.set(n, (used.get(n) || 0) + 1); });
+  }
+  const items = titles.map(t => {
+    const name = t.slice(TPL.length);
+    const to = redirectTarget(t);
+    const n = used.get(name) || 0;
+    return to
+      ? `<li><a class="redirect" href="${pageHref(t)}/noredirect">${esc(name)}</a> <span class="muted">→ ${esc(to)}</span></li>`
+      : `<li><a href="${pageHref(t)}">${esc(name)}</a> <span class="muted">(${n ? `${n} ページで使用` : '未使用'})</span></li>`;
+  });
+  main.innerHTML = `<article class="article">
+    <h1 class="title">テンプレートの一覧</h1>
+    <p>記事に <code>{{テンプレート名}}</code> と書くと、そのテンプレートの中身が表示されます。くわしくは<a href="${pageHref(HELP)}">文法のヘルプ</a>の「テンプレート」を見てください。</p>
+    <p class="edit-only gh-token" style="max-width:520px"><input id="tplName" type="text" maxlength="90" placeholder="新しいテンプレートの名前"><button type="button" class="btn btn-primary" id="tplNew">作成</button></p>
+    <p class="muted">全 ${titles.length} 件・五十音順</p>
+    ${titles.length ? `<ul class="list-cols">${items.join('')}</ul>` : '<p>まだテンプレートはありません。</p>'}
+  </article>`;
+  const go = () => {
+    const name = normTitle($('#tplName').value.replace(new RegExp('^' + TPL), ''));
+    const err = validTitleError(TPL + name);
+    if (!name) { toast('テンプレートの名前を入力してください'); return; }
+    if (err) { toast(err.replace('ページ名', 'テンプレートの名前')); return; }
+    location.hash = getPage(TPL + name) ? pageHref(TPL + name) : editHref(TPL + name);
+  };
+  $('#tplNew').onclick = go;
+  $('#tplName').addEventListener('keydown', e => { if (e.key === 'Enter') go(); });
+}
+
 /* ---------- カテゴリ一覧 ---------- */
 function viewCategories() {
   setTitle('カテゴリ一覧');
@@ -2157,7 +2366,7 @@ function imageUsage() {
   for (const t of Object.keys(db.pages)) {
     const re = /(?<!\[)\[([^\[\]\n|]+)\|([^\[\]\n]*)\](?!\])/g;
     // 特殊記号無効化 \…\ とコメント <…> の中は数えない（説明の \=\ などは残す）
-    const text = getText(t).replace(/\\([\s\S]*?)\\/g, (m, c) => /[\[\]]/.test(c) ? '' : m)
+    const text = unColor(getText(t).replace(/\\([\s\S]*?)\\/g, (m, c) => /[\[\]]/.test(c) ? '' : m))
       .replace(/>-([^\n]+?)-<|<[\s\S]*?>/g, (m, c) => c !== undefined ? c : '');
     let m;
     while ((m = re.exec(text))) {
@@ -2171,9 +2380,9 @@ function imageUsage() {
 // 記事の中の [古い名前|説明] を [新しい名前|説明] に書きかえる（表・\…\・<…> の中は変えない）
 function renameImageRefs(text, from, to) {
   const prot = [];
-  const pre = /\\[\s\S]*?\\|>-[^\n]+?-<|<[\s\S]*?>/g; // 取り消し線は読み飛ばすだけ（守る範囲にはしない）
+  const pre = new RegExp(PROT_SRC, 'g'); // 取り消し線と色は読み飛ばすだけ（守る範囲にはしない）
   let m;
-  while ((m = pre.exec(text))) if (!m[0].startsWith('>-')) prot.push([m.index, m.index + m[0].length]);
+  while ((m = pre.exec(text))) if (!isSkipOnly(m)) prot.push([m.index, m.index + m[0].length]);
   const inProt = i => prot.some(([a, b]) => i >= a && i < b);
 
   let out = '', last = 0, count = 0;
@@ -2526,7 +2735,29 @@ function closeNoteSheet() {
   if (sheetRef) { sheetRef.classList.remove('active'); sheetRef = null; }
 }
 
+// 節の折りたたみ：閉じた見出しから、同じか上の階層の次の見出しまでを隠す
+function applyCollapse(box) {
+  let hide = 0;
+  for (const el of box.children) {
+    const lv = el.classList.contains('sec-h') ? +el.tagName[1] : 0;
+    if (lv && hide && lv <= hide) hide = 0;
+    el.classList.toggle('sec-hidden', !!hide);
+    if (lv && !hide && el.classList.contains('collapsed')) hide = lv;
+  }
+}
+function expandAll(box) {
+  box.querySelectorAll('.sec-h.collapsed').forEach(h => h.classList.remove('collapsed'));
+  applyCollapse(box);
+}
+
 document.addEventListener('click', e => {
+  // 見出しをタップ → その節を折りたたむ／開く
+  const sh = e.target.closest('.content > .sec-h');
+  if (sh && !e.target.closest('a, button')) {
+    sh.classList.toggle('collapsed');
+    applyCollapse(sh.parentElement);
+    return;
+  }
   // 注釈の番号 → 下から中身を表示
   const ref = e.target.closest('sup.ref a[data-sec]');
   if (ref) {
@@ -2544,6 +2775,7 @@ document.addEventListener('click', e => {
     e.preventDefault();
     if (a.closest('.note-sheet')) closeNoteSheet();
     const el = document.getElementById(a.dataset.sec);
+    if (el && el.closest('.sec-hidden')) expandAll(el.closest('.sec-hidden').parentElement); // 閉じた節の中なら開く
     if (el) {
       el.scrollIntoView({ behavior: 'smooth', block: 'start' });
       const t = el.closest('li') || el; // 移動先を一瞬目立たせる
@@ -2654,6 +2886,8 @@ function seed() {
 *\|あA漢|\ → |あA漢|（細字）
 *\>-あA漢-<\ → >-あA漢-<（取り消し線）
 *\_-あA漢-_\ → _-あA漢-_（下線）
+*\<{あA漢|#d33333}>\ → <{あA漢|#d33333}>（文字の色。# の後ろに色コードを書きます）
+例：\<{赤|#ff0000}>\ → <{赤|#ff0000}>、\<{青|#0645ad}>\ → <{青|#0645ad}>、\<{緑|#008000}>\ → <{緑|#008000}>
 *\_あA漢_\ → あA漢_あA漢_（下付き文字） 例：\H_2_O\ → H_2_O
 *\'/あA漢/'\ → '/あA漢/'（組み合わせることもできます）
 
@@ -2663,6 +2897,8 @@ function seed() {
 *\===あA漢===\ → 小見出し
 *\====あA漢====\ → 小々見出し
 見出しが3つ以上あるページには、目次が自動で表示されます。
+見出しをタップ（クリック）すると、その節を折りたたんだり開いたりできます。
+見出しの横の［編集］を押すと、その節だけを編集できます。
 
 =箇条書き=
 *\*あA漢\ → 箇条書き（行の先頭に書きます）
@@ -2748,6 +2984,25 @@ function seed() {
 すべてのカテゴリは、左のメニューの「カテゴリ一覧」から見られます。
 {ヘルプ}
 
+=テンプレート=
+いくつもの記事で同じ内容を使いたいときに使います。
+*まず「テンプレート:あA漢」という名前のページを作り、表示したい内容を書きます
+*\{{あA漢}}\ → その場所に「テンプレート:あA漢」の中身を表示します
+テンプレートを直すと、そのテンプレートを使っているすべての記事の表示が変わります。
+まだないテンプレートを書くと赤いリンクになり、クリックするとテンプレートを作成できます。
+テンプレートのページの下には、そのテンプレートを使っているページの一覧が表示されます。
+
+==記事ごとに中身を変える==
+*テンプレートの中に \{{{いB字}}}\ と書いておき、記事に \{{あA漢|いB字=うC字}}\ と書くと、\{{{いB字}}}\ の場所が「うC字」になります
+*\{{{いB字|えD字}}}\ → 記事で「いB字」を指定しなかったときは「えD字」を表示します
+*\{{あA漢|うC字|えD字}}\ のように名前を付けずに書くと、テンプレートの \{{{1}}}\ が「うC字」、\{{{2}}}\ が「えD字」になります
+*\|\ で区切って何行かに分けて書くこともできます
+例：「テンプレート:人物」というページに
+\[{{{名前}}}|生年={{{生年|不明}}}|職業={{{職業}}}]\
+と書いておき、記事に
+\{{人物|名前=山田太郎|職業=作家}}\
+と書くと、「山田太郎」という表が表示されます（生年は「不明」になります）。
+
 =その他=
 *\---\ → 水平線（1行にそれだけを書きます）
 *\<あA漢>\ → <あA漢>（← コメントアウト。ここに書いた文字は表示されません）
@@ -2761,7 +3016,7 @@ function seed() {
 ページの名前は、ページのいちばん下の「名前を変更」から変えられます。
 画像の名前は「画像の一覧」から変えられます。その画像を使っている記事の書き方も自動で新しい名前に直ります。`, 4);
 
-  return { version: 9, id: newId(), savedAt: 0, settings: { name: DEFAULT_NAME, tagline: DEFAULT_TAGLINE, logo: '' }, images: {}, pages };
+  return { version: 11, id: newId(), savedAt: 0, settings: { name: DEFAULT_NAME, tagline: DEFAULT_TAGLINE, logo: '' }, images: {}, pages };
 }
 
 /* ---------- 起動 ---------- */
