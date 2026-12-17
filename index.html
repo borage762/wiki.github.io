@@ -203,6 +203,30 @@ body.readonly .edit-only { display: none !important; }
 .redirected { font-size: 12.5px; color: var(--muted); margin: -10px 0 14px; }
 .list-cols a.redirect { font-style: italic; }
 
+/* >[[記事]] 参照の案内 */
+.content .hatnote {
+  margin: .1em 0 .5em 1.6em; padding-left: 2px;
+  font-size: 14.5px; color: #3a3f44; white-space: normal;
+}
+.content .hatnote .hat-arrow { color: var(--muted); margin-right: 4px; }
+/* 多重の箇条書き */
+.content li > ul, .content li > ol { margin: .1em 0 .1em 1.5em; }
+.content li.nb { list-style: none; }
+
+/* 印刷・PDF */
+@media print {
+  @page { margin: 14mm 14mm 16mm; }
+  body { background: #fff; }
+  .top, .sidebar, .overlay, .tabs, .page-footer, .toast, .note-sheet, .lightbox, .toc-toggle, .backlinks, .note-back { display: none !important; }
+  .layout { display: block; max-width: none; }
+  .main { padding: 0; }
+  .article { border: 0; padding: 0; min-height: 0; }
+  .toc.collapsed ul { display: block; }
+  a, a.new, .content a { color: inherit !important; text-decoration: none !important; }
+  .infobox, .thumb, blockquote, .toc, .redirect-box, .hatnote { break-inside: avoid; }
+  .content h2, .content h3, .content h4, .content h5 { break-after: avoid; }
+}
+
 /* 表（右側の情報ボックス） */
 .infobox {
   float: right; clear: right;
@@ -605,11 +629,11 @@ function isValidDb(d) {
 }
 function normalize(d) {
   // 手を付けていないヘルプページは、新しい文法の説明に入れかえる
-  if ((d.version || 1) < 8) {
+  if ((d.version || 1) < 9) {
     const h = d.pages[HELP];
     if (h && h.revs.length === 1) h.revs[0].text = seed().pages[HELP].revs[0].text;
   }
-  d.version = 8;
+  d.version = 9;
   if (!d.id) d.id = newId();
   d.settings = Object.assign({ name: DEFAULT_NAME, tagline: DEFAULT_TAGLINE, logo: '' }, d.settings || {});
   if (!d.images || typeof d.images !== 'object') d.images = {};
@@ -1199,7 +1223,7 @@ function renderWiki(src, ctx = {}) {
   const tok = html => PH_S + (tokens.push(html) - 1) + PH_E;
   let text = String(src).replace(/\r\n?/g, '\n').replace(/[-]/g, '');
 
-  text = text.replace(/[]/g, '');
+  text = text.replace(/[\uE003-\uE005]/g, '');
 
   // 1. \…\ 特殊記号無効化（\\ は「\」そのもの）
   text = text.replace(/\\([\s\S]*?)\\/g, (m, c) => tok(c === '' ? '<span class="bs">\\</span>' : esc(c).replace(/\n/g, '<br>')));
@@ -1215,15 +1239,30 @@ function renderWiki(src, ctx = {}) {
     if (!cats.includes(n)) cats.push(n);
     return CM; // カテゴリだけの行は行ごと消える
   });
+  // 4. 何行にもわたる表 [題名|…] は、改行を印に置きかえて1行にまとめる
+  text = joinTableLines(text);
 
   const out = [];
   const headings = [];
   let firstHeading = -1;
-  let list = null;
+  // 箇条書き（* と # を重ねると深くなる）
+  let listPre = '', listHtml = '';
+  const LT = c => c === '*' ? 'ul' : 'ol';
   const flush = () => {
-    if (!list) return;
-    out.push(`<${list.type}>${list.items.map(i => `<li>${i}</li>`).join('')}</${list.type}>`);
-    list = null;
+    if (!listPre) return;
+    for (let i = listPre.length - 1; i >= 0; i--) listHtml += `</li></${LT(listPre[i])}>`;
+    out.push(listHtml);
+    listPre = listHtml = '';
+  };
+  const listItem = (pre, html) => {
+    let k = 0;
+    while (k < pre.length && k < listPre.length && pre[k] === listPre[k]) k++;
+    for (let i = listPre.length - 1; i >= k; i--) listHtml += `</li></${LT(listPre[i])}>`;
+    if (k === pre.length) listHtml += '</li><li>';             // 同じ深さの次の項目
+    else for (let i = k; i < pre.length; i++)                  // 深くする（途中の段は印なし）
+      listHtml += `<${LT(pre[i])}><li${i < pre.length - 1 ? ' class="nb"' : ''}>`;
+    listHtml += html;
+    listPre = pre;
   };
 
   for (const raw of text.split('\n')) {
@@ -1247,11 +1286,16 @@ function renderWiki(src, ctx = {}) {
       continue;
     }
 
-    // *箇条書き  #番号書き
-    if ((m = line.match(/^([*#])(.*)$/))) {
-      const type = m[1] === '*' ? 'ul' : 'ol';
-      if (!list || list.type !== type) { flush(); list = { type, items: [] }; }
-      list.items.push(inline(m[2], tok, ctx));
+    // *箇条書き  #番号書き  **2段目  *#混ぜる
+    if ((m = line.match(/^([*#]+)(.*)$/))) {
+      listItem(m[1], inline(m[2], tok, ctx));
+      continue;
+    }
+
+    // >[[記事名]] 参照の案内
+    if ((m = line.match(/^>[ \t]*(\[\[(?!\[)[\s\S]*)$/))) {
+      flush();
+      out.push(makeHatnote(m[1], tok, ctx));
       continue;
     }
 
@@ -1378,9 +1422,38 @@ function makeBracket(body, ctx) {
   return makeImage(body);
 }
 
+// 何行にもわたる表：[ ] の中の改行を NL の印にして1行にまとめる（表のときだけ）
+const NL = '';
+const trimNL = x => x.replace(/^[\s]+|[\s]+$/g, '');
+function joinTableLines(text) {
+  if (!text.includes('[') || !text.includes('\n')) return text;
+  let out = '', last = 0;
+  for (let i = 0; i < text.length; i++) {
+    if (text[i] !== '[' || text[i - 1] === '[' || text[i + 1] === '[') continue; // [[ ]] と [[[ ]]] は対象外
+    let depth = 0, j = i;
+    for (; j < text.length; j++) {
+      if (text[j] === '[') depth++;
+      else if (text[j] === ']' && --depth === 0) break;
+    }
+    if (j >= text.length) continue; // 閉じていない
+    const body = text.slice(i + 1, j);
+    if (!body.includes('\n')) continue;
+    let flat = body; // 中の [ ] を除いて、表かどうか判定する
+    while (/\[[^\[\]]*\]/.test(flat)) flat = flat.replace(/\[[^\[\]]*\]/g, '');
+    const parts = flat.split('|');
+    if (parts.length < 2 || !parts.slice(1).some(p => p.includes('='))) continue;
+    out += text.slice(last, i + 1) + body.replace(/\n/g, NL);
+    last = j;
+    i = j;
+  }
+  return out + text.slice(last);
+}
+
 // 表：|項目=内容 で1行、||内容|| は2列に分けず1行まるごと
 function makeTable(title, items) {
   const rows = [];
+  title = trimNL(title);
+  items = items.map(trimNL);
   const full = x => { if (x.trim()) rows.push(`<tr><td colspan="2" class="ib-full">${fmt(x.trim())}</td></tr>`); };
   for (let i = 0; i < items.length; i++) {
     const it = items[i];
@@ -1394,6 +1467,15 @@ function makeTable(title, items) {
   }
   const t = title.trim();
   return `<table class="infobox"><tbody>${t ? `<tr><th colspan="2" class="ib-title">${fmt(t)}</th></tr>` : ''}${rows.join('')}</tbody></table>`;
+}
+
+// >[[記事名]] → 「詳細は「記事名」を参照」の案内（リンクだけなら文を補う）
+function makeHatnote(body, tok, ctx) {
+  const b = linkify(body.trim(), tok, ctx);
+  const onlyLinks = b.replace(PH_RE, '').replace(/[\s、,，・と]/g, '') === '';
+  const links = b.match(PH_RE) || [];
+  const html = onlyLinks ? `詳細は${links.map(l => `「${l}」`).join('、')}を参照` : fmt(b);
+  return `<div class="hatnote" role="note"><span class="hat-arrow">→</span>${html}</div>`;
 }
 
 // [[[注釈]]] → 本文には番号、中身は「脚注」へ
@@ -1430,6 +1512,7 @@ function fmt(s) {
       continue;
     }
     if (c === ST_C) { i++; continue; }
+    if (c === NL) { out += '<br>'; i++; continue; } // 表の中の改行
     if (c === '_' && s[i + 1] === '-') { // _-下線-_（閉じていなければ下付き文字として扱う）
       const k = s.indexOf('-_', i + 2);
       if (k > i + 2) {
@@ -1554,7 +1637,7 @@ function tabs(title, active, exists) {
   const kind = title === MAIN ? 'メインページ' : title.startsWith('ヘルプ:') ? 'ヘルプ' : title.startsWith(CAT) ? 'カテゴリ' : '記事';
   return `<div class="tabs">
     <div class="tabs-group"><span class="tab active">${kind}</span></div>
-    <div class="tabs-group">${t('read', '閲覧', pageHref(title))}${canEdit() ? t('edit', exists ? '編集' : '作成', editHref(title)) : ''}${exists ? t('history', '履歴', histHref(title)) : ''}</div>
+    <div class="tabs-group">${t('read', '閲覧', pageHref(title))}${canEdit() ? t('edit', exists ? '編集' : '作成', editHref(title)) : ''}${exists ? t('history', '履歴', histHref(title)) : ''}${exists && active === 'read' ? '<a class="tab" href="#" data-act="print" title="記事を印刷・PDFで保存">PDF</a>' : ''}</div>
   </div>`;
 }
 
@@ -1722,6 +1805,7 @@ const TOOLS = [
   { label: '▦ 表', title: '表  [題名|項目=内容|項目=内容]', wrap: ['[', '|項目1=内容1|項目2=内容2]'], sample: '題名' },
   { label: '注<sup>[1]</sup>', title: '注釈  [[[文字]]]（ページの最後の「脚注」に表示）', wrap: ['[[[', ']]]'], sample: '注釈' },
   { label: '“引用”', title: '発言の引用  ||発言|発言者||', wrap: ['||', '|発言者||'], sample: '発言' },
+  { label: '→ 参照', title: 'ほかの記事への案内  >[[記事名]]（行の先頭に書く）', wrap: ['>[[', ']]'], sample: '記事名' },
   { label: '↪ 転送', title: '転送ページにする  >>[[転送先]]（本文の1行目に書く）', wrap: ['>>[[', ']]'], sample: '転送先のページ名' },
   { label: '{分類}', title: 'カテゴリ  {カテゴリ名}（ページの一番下に表示）', wrap: ['{', '}'], sample: 'カテゴリ名' },
   { label: '―', title: '水平線  ---', insert: '---' },
@@ -1731,7 +1815,7 @@ const TOOLS = [
 
 const CHEAT = [
   ["'あA漢'", '太字'], ['/あA漢/', '斜体'], ['|あA漢|', '細字'], ['>-あA漢-<', '取り消し線'], ['_-あA漢-_', '下線'], ['_あA漢_', '下付き文字'],
-  ['*あA漢', '箇条書き（行頭）'], ['#あA漢', '番号書き（行頭）'],
+  ['*あA漢', '箇条書き（行頭）'], ['#あA漢', '番号書き（行頭）'], ['**あA漢', '2段目の箇条書き（*・#を重ねるほど深くなる）'],
   ['=あA漢=', '大見出し'], ['==あA漢==', '中見出し'], ['===あA漢===', '小見出し'], ['====あA漢====', '小々見出し'],
   ['<あA漢>', 'コメントアウト（表示されない）'],
   ['[[あA漢]]', 'ページのリンク'], ['[[あA漢|いB字]]', '表示名を区別するページのリンク'],
@@ -1740,6 +1824,8 @@ const CHEAT = [
   ['[あA漢|\\い=B字\\]', '説明に = を入れた画像'],
   ['[題名|あA漢=いB字]', '表（|項目=内容 を続けると行が増える）'],
   ['[題名|あA漢=いB字||うC字||]', '表の中に、2列に分けない行を入れる'],
+  ['[題名 (改行) |あA漢=いB (改行) 字]', '表の中はそのまま改行できる（項目の前後の改行は無視）'],
+  ['>[[あA漢]]', 'ほかの記事への案内（行頭。「詳細は「あA漢」を参照」と表示）'],
   ['[[[あA漢]]]', '注釈（ページの最後の「脚注」に表示）'],
   ['||あA漢|いB字||', '発言の引用（いB字は発言者）'],
   ['>>[[あA漢]]', '転送（本文の1行目に書くと「あA漢」へ転送）'],
@@ -2406,6 +2492,16 @@ function openLightbox(src, cap) {
   $('#lightbox').hidden = false;
 }
 function closeLightbox() { $('#lightbox').hidden = true; }
+// 記事を印刷する（保存先で「PDFに保存」を選ぶとPDFになる）
+function printArticle() {
+  closeNoteSheet();
+  closeSidebar();
+  const t = document.title;
+  const h = $('.article .title');
+  if (h) document.title = h.textContent; // PDFのファイル名を記事名にする
+  window.print();
+  setTimeout(() => { document.title = t; }, 500);
+}
 $('#lightbox').onclick = closeLightbox;
 document.addEventListener('keydown', e => { if (e.key === 'Escape') { closeLightbox(); closeNoteSheet(); } });
 
@@ -2480,6 +2576,7 @@ document.addEventListener('click', e => {
     else if (k === 'ghpush') { gh.error = ''; ghPush(); }
     else if (k === 'download') downloadHtml();
     else if (k === 'export') exportJson();
+    else if (k === 'print') printArticle();
     else if (k === 'import') $('#importFile').click();
   }
 });
@@ -2570,9 +2667,14 @@ function seed() {
 =箇条書き=
 *\*あA漢\ → 箇条書き（行の先頭に書きます）
 *\#あA漢\ → 番号書き（行の先頭に書きます）
+*\**あA漢\ → 2段目の箇条書き（記号を重ねるほど深くなります。\##\ や \*#\ のように混ぜることもできます）
 例：
-*りんご
-*みかん
+*くだもの
+**りんご
+**みかん
+*やさい
+*#にんじん
+*#だいこん
 #いちばんめ
 #にばんめ
 
@@ -2598,8 +2700,23 @@ function seed() {
 *\|\ で区切って続けると行を増やせます：\[題名|あA漢=いB字|うC字=えD字]\
 *\||\ と \||\ で囲んだ部分は、2列に分けずに1行まるごと使います（画像を入れるときなどに便利です）
 例：\[日本国||[日本国旗|日本の国旗]||国名=日本|人口=約1億2000万人|所属団体=G7、国際連合]\
-[日本国||ここに画像などを入れられます||国名=日本|人口=約1億2000万人|所属団体=G7、国際連合]
 表はページの右側に表示されます。
+表の中は、そのまま改行して書けます。項目の前後の改行は無視され、内容の途中の改行はそのまま表示されます。
+例：
+\[日本国
+||ここに画像などを入れられます||
+|国名=日本
+|人口=約1億2000万人
+|所属団体=G7
+国際連合
+]\
+[日本国
+||ここに画像などを入れられます||
+|国名=日本
+|人口=約1億2000万人
+|所属団体=G7
+国際連合
+]
 
 =注釈=
 *\[[[あA漢]]]\ → 書いた場所に番号がつき[[[これが注釈の例です。ページのいちばん下に表示されます。]]]、中身はページの最後の「脚注」にまとめて表示されます
@@ -2611,6 +2728,13 @@ function seed() {
 例：
 ||今日はとてもいい天気ですね。|山田さん||
 発言者を書かない \||あA漢||\ も使えます。
+
+=ほかの記事への案内=
+*\>[[あA漢]]\ → 「詳細は「あA漢」を参照」という案内を表示します（行の先頭に書きます）
+*\>[[あA漢]]、[[いB字]]\ → 記事をいくつも並べられます
+*\>[[あA漢]]も参照\ → リンクのほかに文字を書くと、書いたとおりに表示します
+例：
+>[[メインページ]]
 
 =転送（リダイレクト）=
 *\>>[[あA漢]]\ → このページを開くと、自動で「あA漢」のページに転送されます（本文の1行目に書きます）
@@ -2629,6 +2753,7 @@ function seed() {
 *\<あA漢>\ → <あA漢>（← コメントアウト。ここに書いた文字は表示されません）
 *\\あA漢\\ → \'あA漢'\（特殊記号無効化。\\ で囲んだ部分は、記号がそのまま表示されます）
 *\\\\ → \\（\\ そのものを表示したいときは2つ続けて書きます）
+記事の上の「PDF」を押すと、記事を印刷したりPDFで保存したりできます（印刷画面の保存先で「PDFに保存」を選びます）。
 
 ---
 ==ページ名・画像名について==
@@ -2636,7 +2761,7 @@ function seed() {
 ページの名前は、ページのいちばん下の「名前を変更」から変えられます。
 画像の名前は「画像の一覧」から変えられます。その画像を使っている記事の書き方も自動で新しい名前に直ります。`, 4);
 
-  return { version: 8, id: newId(), savedAt: 0, settings: { name: DEFAULT_NAME, tagline: DEFAULT_TAGLINE, logo: '' }, images: {}, pages };
+  return { version: 9, id: newId(), savedAt: 0, settings: { name: DEFAULT_NAME, tagline: DEFAULT_TAGLINE, logo: '' }, images: {}, pages };
 }
 
 /* ---------- 起動 ---------- */
